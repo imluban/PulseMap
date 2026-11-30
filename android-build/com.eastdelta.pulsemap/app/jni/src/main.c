@@ -43,12 +43,14 @@ typedef enum {
     FIELD_NONE = -1,
     FIELD_TITLE,
     FIELD_LOCATION,
-    FIELD_DESCRIPTION
+    FIELD_DESCRIPTION,
+    FIELD_SEARCH
 } ActiveField;
 
 static char title[96] = "";
 static char location[96] = "";
 static char description[256] = "";
+static char search_query[96] = "";
 
 static const char *categories[] = {
     "Facilities",
@@ -352,6 +354,9 @@ static char *get_active_buffer(ActiveField field)
         case FIELD_DESCRIPTION:
             return description;
 
+        case FIELD_SEARCH:
+            return search_query;
+
         default:
             return NULL;
     }
@@ -368,6 +373,9 @@ static size_t get_active_capacity(ActiveField field)
 
         case FIELD_DESCRIPTION:
             return sizeof(description);
+
+        case FIELD_SEARCH:
+            return sizeof(search_query);
 
         default:
             return 0;
@@ -592,16 +600,57 @@ static bool submit_report(AppScreen *screen)
    PROBLEM LIST FILTER HELPERS
    --------------------------------------------------------- */
 
-static bool report_matches_filter(const ReportRecord *report, int filter)
+static bool text_contains_case_insensitive(const char *text,
+                                           const char *query)
 {
-    return filter < 0 || report->category == filter;
+    if (query == NULL || query[0] == '\0') {
+        return true;
+    }
+
+    if (text == NULL || text[0] == '\0') {
+        return false;
+    }
+
+    size_t query_length = strlen(query);
+    size_t text_length = strlen(text);
+
+    if (query_length > text_length) {
+        return false;
+    }
+
+    for (size_t i = 0; i <= text_length - query_length; ++i) {
+        size_t j = 0;
+        while (j < query_length &&
+               tolower((unsigned char)text[i + j]) ==
+               tolower((unsigned char)query[j])) {
+            ++j;
+        }
+        if (j == query_length) {
+            return true;
+        }
+    }
+
+    return false;
 }
 
-static size_t filtered_report_count(int filter)
+static bool report_matches_filter(const ReportRecord *report,
+                                  int filter,
+                                  const char *query)
+{
+    if (filter >= 0 && report->category != filter) {
+        return false;
+    }
+
+    return text_contains_case_insensitive(report->title, query) ||
+           text_contains_case_insensitive(report->location, query) ||
+           text_contains_case_insensitive(report->description, query);
+}
+
+static size_t filtered_report_count(int filter, const char *query)
 {
     size_t count = 0;
     for (size_t i = 0; i < report_count; ++i) {
-        if (report_matches_filter(&reports[i], filter)) {
+        if (report_matches_filter(&reports[i], filter, query)) {
             ++count;
         }
     }
@@ -609,12 +658,14 @@ static size_t filtered_report_count(int filter)
 }
 
 /* Return the underlying report index for a newest-first filtered row. */
-static size_t filtered_report_index(size_t row, int filter)
+static size_t filtered_report_index(size_t row,
+                                    int filter,
+                                    const char *query)
 {
     size_t visible = 0;
     for (size_t i = report_count; i > 0; --i) {
         size_t index = i - 1;
-        if (report_matches_filter(&reports[index], filter)) {
+        if (report_matches_filter(&reports[index], filter, query)) {
             if (visible == row) {
                 return index;
             }
@@ -624,10 +675,10 @@ static size_t filtered_report_index(size_t row, int filter)
     return (size_t)-1;
 }
 
-static float incidents_max_scroll(int filter)
+static float incidents_max_scroll(int filter, const char *query)
 {
-    size_t count = filtered_report_count(filter);
-    float max_scroll = (float)count * 125.0f - 490.0f;
+    size_t count = filtered_report_count(filter, query);
+    float max_scroll = (float)count * 125.0f - 445.0f;
     return max_scroll > 0.0f ? max_scroll : 0.0f;
 }
 
@@ -756,7 +807,7 @@ int main(int argc, char *argv[])
             if (event.type == SDL_EVENT_MOUSE_WHEEL &&
                 screen == SCREEN_INCIDENTS && report_count > 0) {
                 incidents_scroll -= event.wheel.y * 65.0f;
-                float max_scroll = incidents_max_scroll(incident_filter);
+                float max_scroll = incidents_max_scroll(incident_filter, search_query);
                 if (incidents_scroll < 0.0f) incidents_scroll = 0.0f;
                 if (incidents_scroll > max_scroll) incidents_scroll = max_scroll;
                 continue;
@@ -777,7 +828,7 @@ int main(int argc, char *argv[])
                     if (delta_y > 2.0f || delta_y < -2.0f) {
                         finger_moved = true;
                         incidents_scroll -= delta_y;
-                        float max_scroll = incidents_max_scroll(incident_filter);
+                        float max_scroll = incidents_max_scroll(incident_filter, search_query);
                         if (incidents_scroll < 0.0f) incidents_scroll = 0.0f;
                         if (incidents_scroll > max_scroll) incidents_scroll = max_scroll;
                     }
@@ -812,12 +863,16 @@ int main(int argc, char *argv[])
                  screen == SCREEN_INCIDENTS ||
                  screen == SCREEN_DETAIL) && ty >= 815.0f) {
                 if (tx < 140.0f) {
+                    stop_text_input(window, &active);
                     screen = SCREEN_DASHBOARD;
                 } else if (tx < 280.0f) {
+                    stop_text_input(window, &active);
                     incidents_scroll = 0.0f;
                     incident_filter = -1;
+                    search_query[0] = '\0';
                     screen = SCREEN_INCIDENTS;
                 } else {
+                    stop_text_input(window, &active);
                     clear_report();
                     screen = SCREEN_REPORT;
                 }
@@ -839,6 +894,7 @@ int main(int argc, char *argv[])
 
                     incidents_scroll = 0.0f;
                     incident_filter = -1;
+                    search_query[0] = '\0';
                     screen = SCREEN_INCIDENTS;
                 }
             }
@@ -908,22 +964,37 @@ int main(int argc, char *argv[])
             /* PROBLEM LIST */
             else if (screen == SCREEN_INCIDENTS) {
 
-                if (ty >= 35 && ty <= 115 &&
+                if (keyboard_visible &&
+                    ty >= 30 && ty <= 90 &&
+                    tx >= 315 && tx <= 405) {
+                    stop_text_input(window, &active);
+                    continue;
+                }
+                else if (ty >= 294 && ty <= 336 &&
+                         tx >= 16 && tx <= 404) {
+                    activate_field(window, &active, FIELD_SEARCH);
+                    incidents_scroll = 0.0f;
+                }
+                else if (ty >= 35 && ty <= 115 &&
                     tx >= 15 && tx <= 180) {
+                    stop_text_input(window, &active);
                     screen = SCREEN_DASHBOARD;
                 }
                 /* Three rows of two category chips. */
                 else if (ty >= 170 && ty <= 207) {
+                    stop_text_input(window, &active);
                     if (tx >= 16 && tx <= 206) incident_filter = -1;
                     else if (tx >= 211 && tx <= 404) incident_filter = 0;
                     incidents_scroll = 0.0f;
                 }
                 else if (ty >= 210 && ty <= 247) {
+                    stop_text_input(window, &active);
                     if (tx >= 16 && tx <= 206) incident_filter = 1;
                     else if (tx >= 211 && tx <= 404) incident_filter = 2;
                     incidents_scroll = 0.0f;
                 }
                 else if (ty >= 250 && ty <= 287) {
+                    stop_text_input(window, &active);
                     if (tx >= 16 && tx <= 206) incident_filter = 3;
                     else if (tx >= 211 && tx <= 404) incident_filter = 4;
                     incidents_scroll = 0.0f;
@@ -933,18 +1004,19 @@ int main(int argc, char *argv[])
                     clear_report();
                     screen = SCREEN_REPORT;
                 }
-                else if (filtered_report_count(incident_filter) == 0 &&
+                else if (filtered_report_count(incident_filter, search_query) == 0 &&
                          report_count > 0 && ty >= 320 && ty <= 500) {
                     /* No action: choose another filter. */
                 }
-                else if (filtered_report_count(incident_filter) > 0 &&
-                         ty >= 315 && ty <= 810) {
-                    float content_y = ty - 320.0f + incidents_scroll;
+                else if (filtered_report_count(incident_filter, search_query) > 0 &&
+                         ty >= 355 && ty <= 810) {
+                    float content_y = ty - 365.0f + incidents_scroll;
                     if (content_y >= 0.0f) {
                         size_t row = (size_t)(content_y / 125.0f);
-                        size_t index = filtered_report_index(row, incident_filter);
+                        size_t index = filtered_report_index(row, incident_filter, search_query);
                         float within_row = content_y - (float)row * 125.0f;
                         if (within_row <= 108.0f && index != (size_t)-1) {
+                            stop_text_input(window, &active);
                             selected_report = index;
                             screen = SCREEN_DETAIL;
                         }
@@ -970,6 +1042,7 @@ int main(int argc, char *argv[])
                     clear_report();
                     incidents_scroll = 0.0f;
                     incident_filter = -1;
+                    search_query[0] = '\0';
                     screen = SCREEN_INCIDENTS;
                 }
             }
@@ -1190,7 +1263,7 @@ int main(int argc, char *argv[])
         /* PROBLEM LIST SCREEN */
         else if (screen == SCREEN_INCIDENTS) {
 
-            size_t visible_count = filtered_report_count(incident_filter);
+            size_t visible_count = filtered_report_count(incident_filter, search_query);
             char summary[96];
 
             draw_rect(renderer, 0, 0, output_w, 155 * sy,
@@ -1202,6 +1275,10 @@ int main(int argc, char *argv[])
             draw_text(renderer, 24 * sx, 122 * sy,
                       "FILTER CAMPUS REPORTS BY CATEGORY",
                       245, 220, 228);
+
+            if (keyboard_visible && active == FIELD_SEARCH) {
+                draw_done_button(renderer, sx, sy);
+            }
 
             draw_filter_chip(renderer, sx, sy,
                              16, 170, 190, "ALL", incident_filter == -1);
@@ -1215,6 +1292,17 @@ int main(int argc, char *argv[])
                              16, 250, 190, "INTERNET", incident_filter == 3);
             draw_filter_chip(renderer, sx, sy,
                              211, 250, 193, "OTHER", incident_filter == 4);
+
+            draw_rect(renderer, 16 * sx, 294 * sy,
+                      388 * sx, 42 * sy,
+                      active == FIELD_SEARCH ? 255 : 248,
+                      active == FIELD_SEARCH ? 245 : 243,
+                      active == FIELD_SEARCH ? 247 : 245);
+            draw_text(renderer, 30 * sx, 309 * sy,
+                      search_query[0] ? search_query : "SEARCH TITLE LOCATION DESCRIPTION",
+                      search_query[0] ? 55 : 145,
+                      search_query[0] ? 45 : 135,
+                      search_query[0] ? 50 : 140);
 
             if (report_count == 0) {
                 draw_rect(renderer, 18 * sx, 335 * sy,
@@ -1232,22 +1320,22 @@ int main(int argc, char *argv[])
                 snprintf(summary, sizeof(summary),
                          "%u OF %u REPORT(S) - NEWEST FIRST",
                          (unsigned)visible_count, (unsigned)report_count);
-                draw_text(renderer, 22 * sx, 296 * sy,
+                draw_text(renderer, 22 * sx, 342 * sy,
                           summary, RED_R, RED_G, RED_B);
 
                 if (visible_count == 0) {
-                    draw_rect(renderer, 18 * sx, 330 * sy,
+                    draw_rect(renderer, 18 * sx, 380 * sy,
                               384 * sx, 150 * sy, 248, 243, 245);
-                    draw_text(renderer, 38 * sx, 370 * sy,
+                    draw_text(renderer, 38 * sx, 420 * sy,
                               "NO MATCHING REPORTS", RED_R, RED_G, RED_B);
-                    draw_text(renderer, 38 * sx, 415 * sy,
-                              "Try another category filter.",
+                    draw_text(renderer, 38 * sx, 465 * sy,
+                              "Try another search or filter.",
                               75, 75, 75);
                 } else {
                     for (size_t row = 0; row < visible_count; ++row) {
-                        size_t index = filtered_report_index(row, incident_filter);
-                        float y = 320.0f + (float)row * 125.0f - incidents_scroll;
-                        if (index == (size_t)-1 || y < 155.0f || y > 810.0f) continue;
+                        size_t index = filtered_report_index(row, incident_filter, search_query);
+                        float y = 365.0f + (float)row * 125.0f - incidents_scroll;
+                        if (index == (size_t)-1 || y < 355.0f || y > 810.0f) continue;
 
                         char meta[128];
                         char detail[80];
