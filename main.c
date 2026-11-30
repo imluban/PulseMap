@@ -302,6 +302,40 @@ static void draw_done_button(SDL_Renderer *renderer,
               RED_R, RED_G, RED_B);
 }
 
+/* Persistent navigation for the three main app destinations. */
+static void draw_bottom_nav(SDL_Renderer *renderer,
+                            float sx, float sy,
+                            AppScreen screen)
+{
+    int active_tab = 0;
+    if (screen == SCREEN_INCIDENTS || screen == SCREEN_DETAIL) {
+        active_tab = 1;
+    }
+
+    draw_rect(renderer, 0, 815 * sy, 420 * sx, 85 * sy,
+              255, 255, 255);
+    draw_rect(renderer, 0, 815 * sy, 420 * sx, 2 * sy,
+              230, 220, 224);
+
+    for (int i = 0; i < 3; ++i) {
+        float x = (float)i * 140.0f;
+        if (i == active_tab) {
+            draw_rect(renderer, (x + 8) * sx, 828 * sy,
+                      124 * sx, 58 * sy, 248, 243, 245);
+            draw_rect(renderer, (x + 48) * sx, 828 * sy,
+                      44 * sx, 3 * sy, RED_R, RED_G, RED_B);
+        }
+
+        const char *label = (i == 0) ? "HOME" :
+                            (i == 1) ? "ISSUES" : "REPORT";
+        Uint8 r = (i == active_tab) ? RED_R : 115;
+        Uint8 g = (i == active_tab) ? RED_G : 105;
+        Uint8 b = (i == active_tab) ? RED_B : 112;
+        draw_text(renderer, (x + 43) * sx, 854 * sy,
+                  label, r, g, b);
+    }
+}
+
 /* ---------------------------------------------------------
    INPUT HELPERS
    --------------------------------------------------------- */
@@ -660,7 +694,7 @@ int main(int argc, char *argv[])
             if (event.type == SDL_EVENT_MOUSE_WHEEL &&
                 screen == SCREEN_INCIDENTS && report_count > 0) {
                 incidents_scroll -= event.wheel.y * 65.0f;
-                float max_scroll = (float)report_count * 125.0f - 610.0f;
+                float max_scroll = (float)report_count * 125.0f - 585.0f;
                 if (max_scroll < 0.0f) max_scroll = 0.0f;
                 if (incidents_scroll < 0.0f) incidents_scroll = 0.0f;
                 if (incidents_scroll > max_scroll) incidents_scroll = max_scroll;
@@ -678,11 +712,11 @@ int main(int argc, char *argv[])
                 float current_y = event.tfinger.y * SCREEN_H;
                 float delta_y = current_y - finger_last_y;
                 if (screen == SCREEN_INCIDENTS && report_count > 0 &&
-                    (finger_moved || current_y < 850.0f)) {
+                    (finger_moved || current_y < 810.0f)) {
                     if (delta_y > 2.0f || delta_y < -2.0f) {
                         finger_moved = true;
                         incidents_scroll -= delta_y;
-                        float max_scroll = (float)report_count * 125.0f - 610.0f;
+                        float max_scroll = (float)report_count * 125.0f - 585.0f;
                         if (max_scroll < 0.0f) max_scroll = 0.0f;
                         if (incidents_scroll < 0.0f) incidents_scroll = 0.0f;
                         if (incidents_scroll > max_scroll) incidents_scroll = max_scroll;
@@ -710,6 +744,22 @@ int main(int argc, char *argv[])
             }
 
             if (tx < 0 || ty < 0) {
+                continue;
+            }
+
+            /* Bottom navigation is available on the main browsing screens. */
+            if ((screen == SCREEN_DASHBOARD ||
+                 screen == SCREEN_INCIDENTS ||
+                 screen == SCREEN_DETAIL) && ty >= 815.0f) {
+                if (tx < 140.0f) {
+                    screen = SCREEN_DASHBOARD;
+                } else if (tx < 280.0f) {
+                    incidents_scroll = 0.0f;
+                    screen = SCREEN_INCIDENTS;
+                } else {
+                    clear_report();
+                    screen = SCREEN_REPORT;
+                }
                 continue;
             }
 
@@ -805,7 +855,7 @@ int main(int argc, char *argv[])
                     clear_report();
                     screen = SCREEN_REPORT;
                 }
-                else if (report_count > 0 && ty >= 220 && ty <= 850) {
+                else if (report_count > 0 && ty >= 220 && ty <= 810) {
                     float content_y = ty - 225.0f + incidents_scroll;
                     if (content_y >= 0.0f) {
                         size_t row = (size_t)(content_y / 125.0f);
@@ -925,12 +975,6 @@ int main(int argc, char *argv[])
             draw_text(renderer, 35 * sx, 720 * sy,
                       "BROWSE YOUR SUBMITTED REPORTS", 105, 90, 96);
 
-            /* Footer identity. */
-            draw_text(renderer, 24 * sx, 800 * sy,
-                      "FEEL THE CAMPUS. DRIVE THE CHANGE.",
-                      115, 95, 102);
-            draw_text(renderer, 24 * sx, 842 * sy,
-                      "PULSEMAP  /  EAST DELTA", 145, 125, 132);
         }
 
         /* REPORT SCREEN */
@@ -1094,7 +1138,7 @@ int main(int argc, char *argv[])
                 for (size_t row = 0; row < report_count; ++row) {
                     size_t index = report_count - 1U - row;
                     float y = 225.0f + (float)row * 125.0f - incidents_scroll;
-                    if (y < 115.0f || y > 855.0f) continue;
+                    if (y < 165.0f || y > 810.0f) continue;
 
                     char meta[128];
                     char detail[80];
@@ -1123,9 +1167,6 @@ int main(int argc, char *argv[])
                               detail, 100, 90, 95);
                 }
 
-                draw_text(renderer, 22 * sx, 858 * sy,
-                          "SWIPE TO SCROLL - TAP A REPORT",
-                          120, 105, 112);
             }
         }
 
@@ -1216,6 +1257,12 @@ int main(int argc, char *argv[])
 
             draw_button(renderer, sx, sy,
                         570, "VIEW PROBLEM LIST");
+        }
+
+        if (screen == SCREEN_DASHBOARD ||
+            screen == SCREEN_INCIDENTS ||
+            screen == SCREEN_DETAIL) {
+            draw_bottom_nav(renderer, sx, sy, screen);
         }
 
         SDL_RenderPresent(renderer);
