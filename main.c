@@ -716,16 +716,17 @@ int main(int argc, char *argv[])
             /* DASHBOARD */
             if (screen == SCREEN_DASHBOARD) {
 
-                /* Match the visible dashboard buttons below. */
-                if (tx >= 20 && tx <= 400 &&
-                    ty >= 545 && ty <= 620) {
+                /* Dashboard actions: match the redesigned cards. */
+                if (tx >= 16 && tx <= 404 &&
+                    ty >= 555 && ty <= 645) {
 
                     clear_report();
                     screen = SCREEN_REPORT;
                 }
-                else if (tx >= 20 && tx <= 400 &&
-                         ty >= 645 && ty <= 711) {
+                else if (tx >= 16 && tx <= 404 &&
+                         ty >= 665 && ty <= 750) {
 
+                    incidents_scroll = 0.0f;
                     screen = SCREEN_INCIDENTS;
                 }
             }
@@ -856,79 +857,80 @@ int main(int argc, char *argv[])
         /* DASHBOARD SCREEN */
         if (screen == SCREEN_DASHBOARD) {
 
-            /* Brand header */
-            draw_rect(renderer, 0, 0, output_w, 225 * sy,
-                      RED_R, RED_G, RED_B);
+            char count_text[48];
+            snprintf(count_text, sizeof(count_text), "%u", (unsigned)report_count);
 
-            draw_text(renderer, 24 * sx, 42 * sy,
+            /* Deep burgundy hero. */
+            draw_rect(renderer, 0, 0, output_w, 238 * sy,
+                      79, 16, 37);
+            draw_rect(renderer, 0, 0, 7 * sx, 238 * sy,
+                      165, 55, 82);
+
+            draw_text(renderer, 25 * sx, 35 * sy,
                       "PULSEMAP", 255, 255, 255);
-
-            draw_text(renderer, 24 * sx, 75 * sy,
+            draw_text(renderer, 25 * sx, 68 * sy,
                       "EAST DELTA UNIVERSITY", 245, 220, 228);
+            draw_rect(renderer, 25 * sx, 105 * sy, 58 * sx, 4 * sy,
+                      220, 155, 170);
+            draw_text(renderer, 25 * sx, 132 * sy,
+                      "YOUR CAMPUS. YOUR VOICE.", 255, 255, 255);
+            draw_text(renderer, 25 * sx, 169 * sy,
+                      "REPORT ISSUES. CREATE CHANGE.", 245, 220, 228);
 
-            draw_text(renderer, 24 * sx, 132 * sy,
-                      "Your campus. Your voice.", 255, 255, 255);
-
-            draw_text(renderer, 24 * sx, 165 * sy,
-                      "Spot it. Report it. Improve it.", 245, 220, 228);
-
-            /* Overview panel */
-            draw_rect(renderer, 16 * sx, 245 * sy, 388 * sx, 118 * sy,
+            /* Campus overview card. */
+            draw_rect(renderer, 16 * sx, 258 * sy, 388 * sx, 128 * sy,
                       248, 243, 245);
+            draw_text(renderer, 32 * sx, 278 * sy,
+                      "CAMPUS AT A GLANCE", RED_R, RED_G, RED_B);
+            draw_text(renderer, 34 * sx, 319 * sy,
+                      count_text, 65, 25, 40);
+            draw_text(renderer, 83 * sx, 324 * sy,
+                      "REPORTS SUBMITTED", 90, 75, 80);
+            draw_rect(renderer, 32 * sx, 354 * sy, 354 * sx, 1.5f * sy,
+                      225, 211, 216);
+            draw_text(renderer, 32 * sx, 365 * sy,
+                      "SAVED PRIVATELY ON THIS DEVICE", 115, 95, 102);
 
-            draw_text(renderer, 32 * sx, 270 * sy,
-                      "YOUR CAMPUS AT A GLANCE", RED_R, RED_G, RED_B);
-
-            {
-                char count_text[48];
-
-                snprintf(count_text, sizeof(count_text),
-                         "%u", (unsigned)report_count);
-
-                draw_text(renderer, 34 * sx, 315 * sy,
-                          count_text, 45, 35, 40);
-
-                draw_text(renderer, 76 * sx, 315 * sy,
-                          "LOCAL REPORTS", 90, 75, 80);
-
-                draw_text(renderer, 250 * sx, 315 * sy,
-                          "ON THIS DEVICE", 90, 75, 80);
-            }
-
-            /* Problem radar */
-            draw_rect(renderer, 16 * sx, 385 * sy, 388 * sx, 125 * sy,
+            /* Problem radar card. */
+            draw_rect(renderer, 16 * sx, 407 * sy, 388 * sx, 124 * sy,
                       255, 255, 255);
-
-            draw_rect(renderer, 16 * sx, 385 * sy, 5 * sx, 125 * sy,
+            draw_rect(renderer, 16 * sx, 407 * sy, 5 * sx, 124 * sy,
                       RED_R, RED_G, RED_B);
-
-            draw_text(renderer, 32 * sx, 410 * sy,
+            draw_text(renderer, 32 * sx, 429 * sy,
                       "CAMPUS PROBLEM RADAR", RED_R, RED_G, RED_B);
+            draw_text(renderer, 32 * sx, 465 * sy,
+                      report_count ? "YOUR REPORTS ARE BEING TRACKED" : "READY TO HEAR YOUR FIRST REPORT",
+                      55, 50, 52);
+            draw_text(renderer, 32 * sx, 496 * sy,
+                      report_count ? "THANK YOU FOR HELPING THE CAMPUS" : "SPOT AN ISSUE AND LET THE CAMPUS KNOW",
+                      110, 100, 105);
 
-            draw_text(renderer, 32 * sx, 447 * sy,
-                      "Emerging campus issues", 45, 45, 45);
+            /* Main action. */
+            draw_rect(renderer, 16 * sx, 555 * sy, 388 * sx, 90 * sy,
+                      RED_R, RED_G, RED_B);
+            draw_rect(renderer, 16 * sx, 555 * sy, 7 * sx, 90 * sy,
+                      175, 75, 100);
+            draw_text(renderer, 38 * sx, 580 * sy,
+                      "REPORT A PROBLEM", 255, 255, 255);
+            draw_text(renderer, 38 * sx, 612 * sy,
+                      "TELL US WHAT NEEDS ATTENTION", 245, 220, 228);
 
-            draw_text(renderer, 32 * sx, 475 * sy,
-                      report_count
-                          ? "Your submitted reports are being tracked."
-                          : "No reports yet. Be the first to speak up.",
-                      105, 95, 100);
-
-            /* Primary actions */
-            draw_button(renderer, sx, sy, 545, "REPORT A PROBLEM");
-
-            draw_rect(renderer, 20 * sx, 645 * sy, 380 * sx, 66 * sy,
+            /* Secondary action. */
+            draw_rect(renderer, 16 * sx, 665 * sy, 388 * sx, 85 * sy,
                       248, 243, 245);
-
-            draw_text(renderer, 112 * sx, 674 * sy,
+            draw_rect(renderer, 16 * sx, 665 * sy, 5 * sx, 85 * sy,
+                      RED_R, RED_G, RED_B);
+            draw_text(renderer, 35 * sx, 689 * sy,
                       "VIEW PROBLEM LIST", RED_R, RED_G, RED_B);
+            draw_text(renderer, 35 * sx, 720 * sy,
+                      "BROWSE YOUR SUBMITTED REPORTS", 105, 90, 96);
 
-            draw_text(renderer, 24 * sx, 765 * sy,
+            /* Footer identity. */
+            draw_text(renderer, 24 * sx, 800 * sy,
                       "FEEL THE CAMPUS. DRIVE THE CHANGE.",
                       115, 95, 102);
-
-            draw_text(renderer, 24 * sx, 815 * sy,
-                      "PULSEMAP  /  EDU", 145, 125, 132);
+            draw_text(renderer, 24 * sx, 842 * sy,
+                      "PULSEMAP  /  EAST DELTA", 145, 125, 132);
         }
 
         /* REPORT SCREEN */
