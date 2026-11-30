@@ -1,3 +1,4 @@
+
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
 #include <stdio.h>
@@ -22,7 +23,8 @@ typedef enum {
     SCREEN_REPORT,
     SCREEN_INCIDENTS,
     SCREEN_DETAIL,
-    SCREEN_CONFIRMATION
+    SCREEN_CONFIRMATION,
+    SCREEN_ADMIN
 } AppScreen;
 
 typedef struct {
@@ -201,18 +203,8 @@ static void draw_text(SDL_Renderer *renderer,
             int row = 6;
             int col = 2;
 
-            if (c == '.') {
-                row = 6;
-            }
-            else if (c == ',') {
-                row = 6;
-            }
-            else if (c == '-') {
-                row = 3;
-            }
-            else if (c == ':') {
-                row = 2;
-            }
+            if (c == '-') row = 3;
+            else if (c == ':') row = 2;
             else if (c == '/') {
                 row = 3;
                 col = 3;
@@ -234,16 +226,14 @@ static void draw_text(SDL_Renderer *renderer,
                 continue;
             }
 
-            if (c != ' ') {
-                SDL_FRect pixel = {
-                    cursor + col * scale,
-                    y + row * scale,
-                    scale,
-                    scale
-                };
+            SDL_FRect pixel = {
+                cursor + col * scale,
+                y + row * scale,
+                scale,
+                scale
+            };
 
-                SDL_RenderFillRect(renderer, &pixel);
-            }
+            SDL_RenderFillRect(renderer, &pixel);
         }
 
         cursor += 6 * scale;
@@ -346,32 +336,22 @@ static void draw_bottom_nav(SDL_Renderer *renderer,
 static char *get_active_buffer(ActiveField field)
 {
     switch (field) {
-        case FIELD_TITLE:
-            return title;
-        case FIELD_LOCATION:
-            return location;
-        case FIELD_DESCRIPTION:
-            return description;
-        case FIELD_SEARCH:
-            return search_query;
-        default:
-            return NULL;
+        case FIELD_TITLE: return title;
+        case FIELD_LOCATION: return location;
+        case FIELD_DESCRIPTION: return description;
+        case FIELD_SEARCH: return search_query;
+        default: return NULL;
     }
 }
 
 static size_t get_active_capacity(ActiveField field)
 {
     switch (field) {
-        case FIELD_TITLE:
-            return sizeof(title);
-        case FIELD_LOCATION:
-            return sizeof(location);
-        case FIELD_DESCRIPTION:
-            return sizeof(description);
-        case FIELD_SEARCH:
-            return sizeof(search_query);
-        default:
-            return 0;
+        case FIELD_TITLE: return sizeof(title);
+        case FIELD_LOCATION: return sizeof(location);
+        case FIELD_DESCRIPTION: return sizeof(description);
+        case FIELD_SEARCH: return sizeof(search_query);
+        default: return 0;
     }
 }
 
@@ -380,20 +360,14 @@ static void process_text_input(ActiveField field, const char *input)
     char *buffer = get_active_buffer(field);
     size_t capacity = get_active_capacity(field);
 
-    if (buffer == NULL || input == NULL || capacity == 0) {
-        return;
-    }
+    if (buffer == NULL || input == NULL || capacity == 0) return;
 
     size_t current_length = strlen(buffer);
     size_t incoming_length = strlen(input);
 
-    if (incoming_length == 0 || current_length >= capacity) {
-        return;
-    }
+    if (incoming_length == 0 || current_length >= capacity) return;
 
-    if (incoming_length > capacity - current_length - 1) {
-        return;
-    }
+    if (incoming_length > capacity - current_length - 1) return;
 
     memcpy(buffer + current_length, input, incoming_length + 1);
 }
@@ -402,9 +376,7 @@ static void remove_last_character(char *buffer)
 {
     size_t length = strlen(buffer);
 
-    if (length == 0) {
-        return;
-    }
+    if (length == 0) return;
 
     length--;
 
@@ -431,9 +403,7 @@ static void activate_field(SDL_Window *window,
                            ActiveField *active,
                            ActiveField next)
 {
-    if (*active == next) {
-        return;
-    }
+    if (*active == next) return;
 
     if (*active == FIELD_NONE) {
         SDL_StartTextInput(window);
@@ -465,9 +435,7 @@ static bool save_reports(void)
     FILE *file;
     bool success = false;
 
-    if (directory == NULL) {
-        return false;
-    }
+    if (directory == NULL) return false;
 
     if (snprintf(path, sizeof(path), "%s%s", directory,
                  REPORT_FILE_NAME) >= (int)sizeof(path)) {
@@ -502,9 +470,7 @@ static void load_reports(void)
 
     report_count = 0;
 
-    if (directory == NULL) {
-        return;
-    }
+    if (directory == NULL) return;
 
     if (snprintf(path, sizeof(path), "%s%s", directory,
                  REPORT_FILE_NAME) >= (int)sizeof(path)) {
@@ -552,14 +518,12 @@ static void load_reports(void)
 
                         memset(&reports[i], 0, sizeof(reports[i]));
 
-                        memcpy(reports[i].title,
-                               old_record.title, sizeof(old_record.title));
-
-                        memcpy(reports[i].location,
-                               old_record.location, sizeof(old_record.location));
-
-                        memcpy(reports[i].description,
-                               old_record.description, sizeof(old_record.description));
+                        memcpy(reports[i].title, old_record.title,
+                               sizeof(old_record.title));
+                        memcpy(reports[i].location, old_record.location,
+                               sizeof(old_record.location));
+                        memcpy(reports[i].description, old_record.description,
+                               sizeof(old_record.description));
 
                         reports[i].category = old_record.category;
                         reports[i].severity = old_record.severity;
@@ -588,14 +552,12 @@ static void load_reports(void)
 
                         memset(&reports[i], 0, sizeof(reports[i]));
 
-                        memcpy(reports[i].title,
-                               old_record.title, sizeof(old_record.title));
-
-                        memcpy(reports[i].location,
-                               old_record.location, sizeof(old_record.location));
-
-                        memcpy(reports[i].description,
-                               old_record.description, sizeof(old_record.description));
+                        memcpy(reports[i].title, old_record.title,
+                               sizeof(old_record.title));
+                        memcpy(reports[i].location, old_record.location,
+                               sizeof(old_record.location));
+                        memcpy(reports[i].description, old_record.description,
+                               sizeof(old_record.description));
 
                         reports[i].category = old_record.category;
                         reports[i].severity = old_record.severity;
@@ -684,20 +646,13 @@ static bool submit_report(AppScreen *screen)
 static bool text_contains_case_insensitive(const char *text,
                                            const char *query)
 {
-    if (query == NULL || query[0] == '\0') {
-        return true;
-    }
-
-    if (text == NULL || text[0] == '\0') {
-        return false;
-    }
+    if (query == NULL || query[0] == '\0') return true;
+    if (text == NULL || text[0] == '\0') return false;
 
     size_t query_length = strlen(query);
     size_t text_length = strlen(text);
 
-    if (query_length > text_length) {
-        return false;
-    }
+    if (query_length > text_length) return false;
 
     for (size_t i = 0; i <= text_length - query_length; ++i) {
         size_t j = 0;
@@ -708,9 +663,7 @@ static bool text_contains_case_insensitive(const char *text,
             ++j;
         }
 
-        if (j == query_length) {
-            return true;
-        }
+        if (j == query_length) return true;
     }
 
     return false;
@@ -720,9 +673,7 @@ static bool report_matches_filter(const ReportRecord *report,
                                   int filter,
                                   const char *query)
 {
-    if (filter >= 0 && report->category != filter) {
-        return false;
-    }
+    if (filter >= 0 && report->category != filter) return false;
 
     return text_contains_case_insensitive(report->title, query) ||
            text_contains_case_insensitive(report->location, query) ||
@@ -734,9 +685,7 @@ static size_t filtered_report_count(int filter, const char *query)
     size_t count = 0;
 
     for (size_t i = 0; i < report_count; ++i) {
-        if (report_matches_filter(&reports[i], filter, query)) {
-            ++count;
-        }
+        if (report_matches_filter(&reports[i], filter, query)) count++;
     }
 
     return count;
@@ -752,11 +701,8 @@ static size_t filtered_report_index(size_t row,
         size_t index = i - 1;
 
         if (report_matches_filter(&reports[index], filter, query)) {
-            if (visible == row) {
-                return index;
-            }
-
-            ++visible;
+            if (visible == row) return index;
+            visible++;
         }
     }
 
@@ -774,17 +720,14 @@ static float incidents_max_scroll(int filter, const char *query)
 static const char *report_status_name(int status)
 {
     switch (status) {
-        case 1:
-            return "UNDER REVIEW";
-        case 2:
-            return "RESOLVED";
-        default:
-            return "SUBMITTED";
+        case 1: return "UNDER REVIEW";
+        case 2: return "RESOLVED";
+        default: return "SUBMITTED";
     }
 }
 
 /* ---------------------------------------------------------
-   ACCOUNTABILITY INDEX AND STATUS STATISTICS
+   ACCOUNTABILITY STATISTICS
    --------------------------------------------------------- */
 
 static size_t submitted_report_count(void)
@@ -792,9 +735,7 @@ static size_t submitted_report_count(void)
     size_t count = 0;
 
     for (size_t i = 0; i < report_count; ++i) {
-        if (reports[i].status == 0) {
-            count++;
-        }
+        if (reports[i].status == 0) count++;
     }
 
     return count;
@@ -805,9 +746,7 @@ static size_t under_review_report_count(void)
     size_t count = 0;
 
     for (size_t i = 0; i < report_count; ++i) {
-        if (reports[i].status == 1) {
-            count++;
-        }
+        if (reports[i].status == 1) count++;
     }
 
     return count;
@@ -818,9 +757,7 @@ static size_t resolved_report_count(void)
     size_t count = 0;
 
     for (size_t i = 0; i < report_count; ++i) {
-        if (reports[i].status == 2) {
-            count++;
-        }
+        if (reports[i].status == 2) count++;
     }
 
     return count;
@@ -828,9 +765,7 @@ static size_t resolved_report_count(void)
 
 static int accountability_index(void)
 {
-    if (report_count == 0) {
-        return 0;
-    }
+    if (report_count == 0) return 0;
 
     return (int)((resolved_report_count() * 100) / report_count);
 }
@@ -945,9 +880,7 @@ int main(int argc, char *argv[])
 
                 char *buffer = get_active_buffer(active);
 
-                if (buffer != NULL) {
-                    remove_last_character(buffer);
-                }
+                if (buffer != NULL) remove_last_character(buffer);
 
                 continue;
             }
@@ -1015,9 +948,7 @@ int main(int argc, char *argv[])
                 ty = event.button.y * SCREEN_H / window_h;
             }
 
-            if (tx < 0 || ty < 0) {
-                continue;
-            }
+            if (tx < 0 || ty < 0) continue;
 
             /* BOTTOM NAVIGATION */
 
@@ -1064,6 +995,12 @@ int main(int argc, char *argv[])
                     search_query[0] = '\0';
 
                     screen = SCREEN_INCIDENTS;
+                }
+                else if (tx >= 16 && tx <= 404 &&
+                         ty >= 765 && ty <= 805) {
+
+                    stop_text_input(window, &active);
+                    screen = SCREEN_ADMIN;
                 }
             }
 
@@ -1147,36 +1084,24 @@ int main(int argc, char *argv[])
                 else if (ty >= 170 && ty <= 207) {
                     stop_text_input(window, &active);
 
-                    if (tx >= 16 && tx <= 206) {
-                        incident_filter = -1;
-                    }
-                    else if (tx >= 211 && tx <= 404) {
-                        incident_filter = 0;
-                    }
+                    if (tx >= 16 && tx <= 206) incident_filter = -1;
+                    else if (tx >= 211 && tx <= 404) incident_filter = 0;
 
                     incidents_scroll = 0.0f;
                 }
                 else if (ty >= 210 && ty <= 247) {
                     stop_text_input(window, &active);
 
-                    if (tx >= 16 && tx <= 206) {
-                        incident_filter = 1;
-                    }
-                    else if (tx >= 211 && tx <= 404) {
-                        incident_filter = 2;
-                    }
+                    if (tx >= 16 && tx <= 206) incident_filter = 1;
+                    else if (tx >= 211 && tx <= 404) incident_filter = 2;
 
                     incidents_scroll = 0.0f;
                 }
                 else if (ty >= 250 && ty <= 287) {
                     stop_text_input(window, &active);
 
-                    if (tx >= 16 && tx <= 206) {
-                        incident_filter = 3;
-                    }
-                    else if (tx >= 211 && tx <= 404) {
-                        incident_filter = 4;
-                    }
+                    if (tx >= 16 && tx <= 206) incident_filter = 3;
+                    else if (tx >= 211 && tx <= 404) incident_filter = 4;
 
                     incidents_scroll = 0.0f;
                 }
@@ -1223,13 +1148,11 @@ int main(int argc, char *argv[])
 
                     screen = SCREEN_INCIDENTS;
                 }
-
                 else if (selected_report < report_count &&
                          ty >= 700 && ty <= 765 &&
                          tx >= 18 && tx <= 402) {
 
-                    int previous_status =
-                        reports[selected_report].status;
+                    int previous_status = reports[selected_report].status;
 
                     reports[selected_report].status =
                         (previous_status + 1) % 3;
@@ -1238,7 +1161,6 @@ int main(int argc, char *argv[])
                         reports[selected_report].status = previous_status;
                     }
                 }
-
                 else if (selected_report < report_count &&
                          ty >= 770 && ty <= 810 &&
                          tx >= 18 && tx <= 402) {
@@ -1272,6 +1194,28 @@ int main(int argc, char *argv[])
                     search_query[0] = '\0';
 
                     screen = SCREEN_INCIDENTS;
+                }
+            }
+
+            /* ADMIN DASHBOARD */
+
+            else if (screen == SCREEN_ADMIN) {
+                if (ty >= 35 && ty <= 115 &&
+                    tx >= 15 && tx <= 180) {
+
+                    screen = SCREEN_DASHBOARD;
+                }
+                else if (report_count > 0 &&
+                         ty >= 465 && ty < 805) {
+
+                    size_t row = (size_t)((ty - 465.0f) / 85.0f);
+                    size_t visible_count =
+                        report_count < 4 ? report_count : 4;
+
+                    if (row < visible_count) {
+                        selected_report = report_count - 1 - row;
+                        screen = SCREEN_DETAIL;
+                    }
                 }
             }
         }
@@ -1341,8 +1285,6 @@ int main(int argc, char *argv[])
                       "REPORT ISSUES. CREATE CHANGE.",
                       245, 220, 228);
 
-            /* ACCOUNTABILITY OVERVIEW */
-
             draw_rect(renderer, 16 * sx, 258 * sy,
                       388 * sx, 128 * sy, 248, 243, 245);
 
@@ -1350,23 +1292,17 @@ int main(int argc, char *argv[])
                       "ACCOUNTABILITY OVERVIEW",
                       RED_R, RED_G, RED_B);
 
-            /* Submitted */
-
             draw_text(renderer, 55 * sx, 312 * sy,
                       submitted_text, RED_R, RED_G, RED_B);
 
             draw_text(renderer, 30 * sx, 344 * sy,
                       "SUBMITTED", 90, 75, 80);
 
-            /* Under review */
-
             draw_text(renderer, 185 * sx, 312 * sy,
                       review_text, 175, 125, 35);
 
             draw_text(renderer, 154 * sx, 344 * sy,
                       "IN REVIEW", 90, 75, 80);
-
-            /* Resolved */
 
             draw_text(renderer, 320 * sx, 312 * sy,
                       resolved_text, 35, 125, 75);
@@ -1379,8 +1315,6 @@ int main(int argc, char *argv[])
 
             draw_text(renderer, 32 * sx, 375 * sy,
                       rate_text, 115, 95, 102);
-
-            /* CAMPUS PROBLEM RADAR */
 
             draw_rect(renderer, 16 * sx, 407 * sy,
                       388 * sx, 124 * sy, 255, 255, 255);
@@ -1403,8 +1337,6 @@ int main(int argc, char *argv[])
                       "RESOLUTION RATE",
                       110, 100, 105);
 
-            /* REPORT BUTTON */
-
             draw_rect(renderer, 16 * sx, 555 * sy,
                       388 * sx, 90 * sy, RED_R, RED_G, RED_B);
 
@@ -1418,8 +1350,6 @@ int main(int argc, char *argv[])
                       "TELL US WHAT NEEDS ATTENTION",
                       245, 220, 228);
 
-            /* PROBLEM LIST BUTTON */
-
             draw_rect(renderer, 16 * sx, 665 * sy,
                       388 * sx, 85 * sy, 248, 243, 245);
 
@@ -1432,6 +1362,15 @@ int main(int argc, char *argv[])
             draw_text(renderer, 35 * sx, 720 * sy,
                       "BROWSE YOUR SUBMITTED REPORTS",
                       105, 90, 96);
+
+            /* ADMIN DASHBOARD BUTTON */
+
+            draw_rect(renderer, 16 * sx, 765 * sy,
+                      388 * sx, 38 * sy, 248, 243, 245);
+
+            draw_text(renderer, 35 * sx, 780 * sy,
+                      "OPEN ADMIN DASHBOARD",
+                      RED_R, RED_G, RED_B);
         }
 
         /* REPORT SCREEN */
@@ -1742,9 +1681,7 @@ int main(int argc, char *argv[])
                 for (int i = 0; i < 5; ++i) {
                     size_t offset = (size_t)i * 38U;
 
-                    if (offset >= strlen(item->description)) {
-                        break;
-                    }
+                    if (offset >= strlen(item->description)) break;
 
                     snprintf(line, sizeof(line), "%.*s", 38,
                              item->description + offset);
@@ -1814,6 +1751,144 @@ int main(int argc, char *argv[])
 
             draw_button(renderer, sx, sy,
                         570, "VIEW PROBLEM LIST");
+        }
+
+        /* ADMIN DASHBOARD SCREEN */
+
+        else if (screen == SCREEN_ADMIN) {
+            char total[32];
+            char submitted[32];
+            char reviewing[32];
+            char resolved[32];
+            char score[32];
+
+            size_t visible_count =
+                report_count < 4 ? report_count : 4;
+
+            snprintf(total, sizeof(total), "%u",
+                     (unsigned)report_count);
+
+            snprintf(submitted, sizeof(submitted), "%u",
+                     (unsigned)submitted_report_count());
+
+            snprintf(reviewing, sizeof(reviewing), "%u",
+                     (unsigned)under_review_report_count());
+
+            snprintf(resolved, sizeof(resolved), "%u",
+                     (unsigned)resolved_report_count());
+
+            snprintf(score, sizeof(score), "%d%%",
+                     accountability_index());
+
+            draw_rect(renderer, 0, 0, output_w, 155 * sy,
+                      RED_R, RED_G, RED_B);
+
+            draw_text(renderer, 24 * sx, 42 * sy,
+                      "< BACK", 255, 255, 255);
+
+            draw_text(renderer, 24 * sx, 88 * sy,
+                      "ADMIN DASHBOARD", 255, 255, 255);
+
+            draw_text(renderer, 24 * sx, 122 * sy,
+                      "LOCAL REPORT MANAGEMENT",
+                      245, 220, 228);
+
+            /* OVERVIEW CARD */
+
+            draw_rect(renderer, 16 * sx, 175 * sy,
+                      388 * sx, 150 * sy, 248, 243, 245);
+
+            draw_text(renderer, 32 * sx, 195 * sy,
+                      "CAMPUS OVERVIEW", RED_R, RED_G, RED_B);
+
+            draw_text(renderer, 40 * sx, 240 * sy,
+                      total, RED_R, RED_G, RED_B);
+
+            draw_text(renderer, 40 * sx, 275 * sy,
+                      "TOTAL", 90, 75, 80);
+
+            draw_text(renderer, 145 * sx, 240 * sy,
+                      submitted, RED_R, RED_G, RED_B);
+
+            draw_text(renderer, 145 * sx, 275 * sy,
+                      "NEW", 90, 75, 80);
+
+            draw_text(renderer, 245 * sx, 240 * sy,
+                      reviewing, 175, 125, 35);
+
+            draw_text(renderer, 245 * sx, 275 * sy,
+                      "REVIEW", 90, 75, 80);
+
+            draw_text(renderer, 335 * sx, 240 * sy,
+                      resolved, 35, 125, 75);
+
+            draw_text(renderer, 335 * sx, 275 * sy,
+                      "DONE", 90, 75, 80);
+
+            /* ACCOUNTABILITY CARD */
+
+            draw_rect(renderer, 16 * sx, 340 * sy,
+                      388 * sx, 75 * sy, 255, 255, 255);
+
+            draw_text(renderer, 32 * sx, 357 * sy,
+                      "ACCOUNTABILITY INDEX",
+                      RED_R, RED_G, RED_B);
+
+            draw_text(renderer, 32 * sx, 385 * sy,
+                      score, RED_R, RED_G, RED_B);
+
+            draw_text(renderer, 105 * sx, 385 * sy,
+                      "RESOLUTION RATE",
+                      100, 90, 95);
+
+            /* RECENT REPORTS */
+
+            draw_text(renderer, 22 * sx, 435 * sy,
+                      "RECENT REPORTS - TAP TO MANAGE",
+                      RED_R, RED_G, RED_B);
+
+            if (report_count == 0) {
+                draw_rect(renderer, 18 * sx, 475 * sy,
+                          384 * sx, 110 * sy, 248, 243, 245);
+
+                draw_text(renderer, 38 * sx, 510 * sy,
+                          "NO REPORTS YET",
+                          RED_R, RED_G, RED_B);
+
+                draw_text(renderer, 38 * sx, 550 * sy,
+                          "New reports will appear here.",
+                          90, 80, 85);
+            }
+            else {
+                for (size_t row = 0; row < visible_count; ++row) {
+                    size_t index = report_count - 1 - row;
+                    float y = 465.0f + (float)row * 85.0f;
+
+                    char status_line[96];
+
+                    draw_rect(renderer, 18 * sx, y * sy,
+                              384 * sx, 75 * sy, 248, 243, 245);
+
+                    draw_rect(renderer, 18 * sx, y * sy,
+                              4 * sx, 75 * sy, RED_R, RED_G, RED_B);
+
+                    draw_text(renderer, 32 * sx, (y + 12) * sy,
+                              reports[index].title,
+                              65, 30, 42);
+
+                    snprintf(status_line, sizeof(status_line),
+                             "%s / %.30s",
+                             report_status_name(reports[index].status),
+                             reports[index].location);
+
+                    draw_text(renderer, 32 * sx, (y + 45) * sy,
+                              status_line, 100, 85, 90);
+                }
+            }
+
+            draw_text(renderer, 24 * sx, 805 * sy,
+                      "LOCAL ADMIN PROTOTYPE",
+                      130, 110, 115);
         }
 
         if (screen == SCREEN_DASHBOARD ||
