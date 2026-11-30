@@ -21,6 +21,7 @@ typedef enum {
     SCREEN_DASHBOARD,
     SCREEN_REPORT,
     SCREEN_INCIDENTS,
+    SCREEN_DETAIL,
     SCREEN_CONFIRMATION
 } AppScreen;
 
@@ -568,6 +569,11 @@ int main(int argc, char *argv[])
 
     AppScreen screen = SCREEN_DASHBOARD;
     ActiveField active = FIELD_NONE;
+    float incidents_scroll = 0.0f;
+    size_t selected_report = 0;
+    bool finger_down = false;
+    bool finger_moved = false;
+    float finger_last_y = 0.0f;
 
     if (!SDL_Init(SDL_INIT_VIDEO)) {
         SDL_Log("SDL initialization failed: %s",
@@ -650,19 +656,55 @@ int main(int argc, char *argv[])
                 continue;
             }
 
-            /* Convert touch or mouse coordinates. */
-            float tx = -1.0f;
-            float ty = -1.0f;
+            /* Scroll the problem list with a mouse wheel or finger drag. */
+            if (event.type == SDL_EVENT_MOUSE_WHEEL &&
+                screen == SCREEN_INCIDENTS && report_count > 0) {
+                incidents_scroll -= event.wheel.y * 65.0f;
+                float max_scroll = (float)report_count * 125.0f - 610.0f;
+                if (max_scroll < 0.0f) max_scroll = 0.0f;
+                if (incidents_scroll < 0.0f) incidents_scroll = 0.0f;
+                if (incidents_scroll > max_scroll) incidents_scroll = max_scroll;
+                continue;
+            }
 
             if (event.type == SDL_EVENT_FINGER_DOWN) {
+                finger_down = true;
+                finger_moved = false;
+                finger_last_y = event.tfinger.y * SCREEN_H;
+                continue;
+            }
 
-                tx = event.tfinger.x * SCREEN_W;
-                ty = event.tfinger.y * SCREEN_H;
+            if (event.type == SDL_EVENT_FINGER_MOTION && finger_down) {
+                float current_y = event.tfinger.y * SCREEN_H;
+                float delta_y = current_y - finger_last_y;
+                if (screen == SCREEN_INCIDENTS && report_count > 0 &&
+                    (finger_moved || current_y < 850.0f)) {
+                    if (delta_y > 2.0f || delta_y < -2.0f) {
+                        finger_moved = true;
+                        incidents_scroll -= delta_y;
+                        float max_scroll = (float)report_count * 125.0f - 610.0f;
+                        if (max_scroll < 0.0f) max_scroll = 0.0f;
+                        if (incidents_scroll < 0.0f) incidents_scroll = 0.0f;
+                        if (incidents_scroll > max_scroll) incidents_scroll = max_scroll;
+                    }
+                }
+                finger_last_y = current_y;
+                continue;
+            }
 
+            /* Treat a stationary finger release as a tap, not a drag. */
+            float tx = -1.0f;
+            float ty = -1.0f;
+            if (event.type == SDL_EVENT_FINGER_UP && finger_down) {
+                if (!finger_moved) {
+                    tx = event.tfinger.x * SCREEN_W;
+                    ty = event.tfinger.y * SCREEN_H;
+                }
+                finger_down = false;
+                finger_moved = false;
             }
             else if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
                      event.button.button == SDL_BUTTON_LEFT) {
-
                 tx = event.button.x * SCREEN_W / window_w;
                 ty = event.button.y * SCREEN_H / window_h;
             }
@@ -755,14 +797,31 @@ int main(int argc, char *argv[])
 
                 if (ty >= 35 && ty <= 115 &&
                     tx >= 15 && tx <= 180) {
-
                     screen = SCREEN_DASHBOARD;
                 }
                 else if (report_count == 0 &&
                          ty >= 470 && ty <= 545) {
-
+                    clear_report();
                     screen = SCREEN_REPORT;
-                    error_message[0] = '\0';
+                }
+                else if (report_count > 0 && ty >= 220 && ty <= 850) {
+                    float content_y = ty - 225.0f + incidents_scroll;
+                    if (content_y >= 0.0f) {
+                        size_t row = (size_t)(content_y / 125.0f);
+                        size_t index = report_count - 1U - row;
+                        float within_row = content_y - (float)row * 125.0f;
+                        if (row < report_count && within_row <= 108.0f) {
+                            selected_report = index;
+                            screen = SCREEN_DETAIL;
+                        }
+                    }
+                }
+            }
+
+            /* FULL REPORT DETAILS */
+            else if (screen == SCREEN_DETAIL) {
+                if (ty >= 35 && ty <= 115 && tx >= 15 && tx <= 180) {
+                    screen = SCREEN_INCIDENTS;
                 }
             }
 
@@ -869,7 +928,7 @@ int main(int argc, char *argv[])
                       115, 95, 102);
 
             draw_text(renderer, 24 * sx, 815 * sy,
-                      "PULSEMAP  /  EAST DELTA", 145, 125, 132);
+                      "PULSEMAP  /  EDU", 145, 125, 132);
         }
 
         /* REPORT SCREEN */
@@ -1002,103 +1061,127 @@ int main(int argc, char *argv[])
 
             draw_rect(renderer, 0, 0, output_w, 165 * sy,
                       RED_R, RED_G, RED_B);
-
             draw_text(renderer, 24 * sx, 48 * sy,
                       "< BACK", 255, 255, 255);
-
             draw_text(renderer, 24 * sx, 100 * sy,
                       "PROBLEM LIST", 255, 255, 255);
-
             draw_text(renderer, 24 * sx, 133 * sy,
                       "Campus reports saved on this device",
                       245, 220, 228);
 
             if (report_count == 0) {
-
                 draw_rect(renderer, 18 * sx, 220 * sy,
-                          384 * sx, 190 * sy,
-                          248, 243, 245);
-
+                          384 * sx, 190 * sy, 248, 243, 245);
                 draw_text(renderer, 38 * sx, 265 * sy,
-                          "ALL QUIET FOR NOW",
-                          RED_R, RED_G, RED_B);
-
+                          "ALL QUIET FOR NOW", RED_R, RED_G, RED_B);
                 draw_text(renderer, 38 * sx, 310 * sy,
                           "No reports have been submitted yet.",
                           75, 75, 75);
-
                 draw_text(renderer, 38 * sx, 350 * sy,
                           "Help improve campus by reporting an issue.",
                           105, 95, 100);
-
-                draw_button(renderer, sx, sy,
-                            470, "REPORT A PROBLEM");
-
+                draw_button(renderer, sx, sy, 470, "REPORT A PROBLEM");
             } else {
-
                 char summary[96];
-
-                unsigned shown =
-                    (report_count < 5)
-                        ? (unsigned)report_count
-                        : 5U;
-
                 snprintf(summary, sizeof(summary),
-                         "%u RECENT REPORT(S)",
+                         "%u REPORT(S) - NEWEST FIRST",
                          (unsigned)report_count);
-
-                draw_text(renderer, 22 * sx, 195 * sy,
+                draw_text(renderer, 22 * sx, 190 * sy,
                           summary, RED_R, RED_G, RED_B);
 
-                for (unsigned i = 0; i < shown; ++i) {
-
-                    size_t index = report_count - 1U - i;
-                    float y = 225.0f + (float)i * 125.0f;
+                for (size_t row = 0; row < report_count; ++row) {
+                    size_t index = report_count - 1U - row;
+                    float y = 225.0f + (float)row * 125.0f - incidents_scroll;
+                    if (y < 115.0f || y > 855.0f) continue;
 
                     char meta[128];
                     char detail[80];
+                    Uint8 sev_r = RED_R, sev_g = RED_G, sev_b = RED_B;
+                    if (reports[index].severity == 0) { sev_r = 45; sev_g = 135; sev_b = 80; }
+                    else if (reports[index].severity == 1) { sev_r = 175; sev_g = 125; sev_b = 35; }
+                    else if (reports[index].severity == 3) { sev_r = 190; sev_g = 35; sev_b = 45; }
 
-                    draw_rect(renderer,
-                              18 * sx, y * sy,
-                              384 * sx, 108 * sy,
-                              248, 243, 245);
+                    draw_rect(renderer, 18 * sx, y * sy,
+                              384 * sx, 108 * sy, 248, 243, 245);
+                    draw_rect(renderer, 18 * sx, y * sy,
+                              4 * sx, 108 * sy, sev_r, sev_g, sev_b);
+                    draw_text(renderer, 32 * sx, (y + 17) * sy,
+                              reports[index].title, 65, 30, 42);
 
-                    draw_rect(renderer,
-                              18 * sx, y * sy,
-                              4 * sx, 108 * sy,
-                              RED_R, RED_G, RED_B);
-
-                    draw_text(renderer,
-                              32 * sx, (y + 17) * sy,
-                              reports[index].title,
-                              65, 30, 42);
-
-                    snprintf(meta, sizeof(meta),
-                             "%s  /  %s",
-                             (reports[index].category >= 0 &&
-                              reports[index].category < 5)
-                                 ? categories[reports[index].category]
-                                 : "Other",
-                             (reports[index].severity >= 0 &&
-                              reports[index].severity < 4)
-                                 ? severities[reports[index].severity]
-                                 : "Medium");
-
-                    draw_text(renderer,
-                              32 * sx, (y + 47) * sy,
-                              meta,
-                              RED_R, RED_G, RED_B);
-
-                    snprintf(detail, sizeof(detail),
-                             "%.25s  -  %.35s",
-                             reports[index].location,
-                             reports[index].description);
-
-                    draw_text(renderer,
-                              32 * sx, (y + 78) * sy,
-                              detail,
-                              100, 90, 95);
+                    snprintf(meta, sizeof(meta), "%s  /  %s",
+                             (reports[index].category >= 0 && reports[index].category < 5)
+                                 ? categories[reports[index].category] : "Other",
+                             (reports[index].severity >= 0 && reports[index].severity < 4)
+                                 ? severities[reports[index].severity] : "Medium");
+                    draw_text(renderer, 32 * sx, (y + 47) * sy,
+                              meta, sev_r, sev_g, sev_b);
+                    snprintf(detail, sizeof(detail), "%.24s  -  %.32s",
+                             reports[index].location, reports[index].description);
+                    draw_text(renderer, 32 * sx, (y + 78) * sy,
+                              detail, 100, 90, 95);
                 }
+
+                draw_text(renderer, 22 * sx, 858 * sy,
+                          "SWIPE TO SCROLL - TAP A REPORT",
+                          120, 105, 112);
+            }
+        }
+
+        /* FULL REPORT DETAILS SCREEN */
+        else if (screen == SCREEN_DETAIL) {
+            if (selected_report >= report_count) {
+                screen = SCREEN_INCIDENTS;
+            } else {
+                const ReportRecord *item = &reports[selected_report];
+                char line[64];
+                draw_rect(renderer, 0, 0, output_w, 165 * sy,
+                          RED_R, RED_G, RED_B);
+                draw_text(renderer, 24 * sx, 48 * sy,
+                          "< BACK", 255, 255, 255);
+                draw_text(renderer, 24 * sx, 100 * sy,
+                          "REPORT DETAILS", 255, 255, 255);
+                draw_rect(renderer, 18 * sx, 195 * sy,
+                          384 * sx, 590 * sy, 248, 243, 245);
+
+                draw_text(renderer, 34 * sx, 225 * sy,
+                          "PROBLEM TITLE", 125, 95, 105);
+                draw_text(renderer, 34 * sx, 260 * sy,
+                          item->title, RED_R, RED_G, RED_B);
+
+                draw_text(renderer, 34 * sx, 320 * sy,
+                          "CATEGORY", 125, 95, 105);
+                draw_text(renderer, 34 * sx, 355 * sy,
+                          (item->category >= 0 && item->category < 5)
+                              ? categories[item->category] : "Other",
+                          65, 45, 50);
+
+                draw_text(renderer, 220 * sx, 320 * sy,
+                          "SEVERITY", 125, 95, 105);
+                draw_text(renderer, 220 * sx, 355 * sy,
+                          (item->severity >= 0 && item->severity < 4)
+                              ? severities[item->severity] : "Medium",
+                          (item->severity >= 2) ? 190 : RED_R,
+                          (item->severity >= 2) ? 35 : RED_G,
+                          (item->severity >= 2) ? 45 : RED_B);
+
+                draw_text(renderer, 34 * sx, 420 * sy,
+                          "CAMPUS LOCATION", 125, 95, 105);
+                draw_text(renderer, 34 * sx, 455 * sy,
+                          item->location, 65, 45, 50);
+
+                draw_text(renderer, 34 * sx, 520 * sy,
+                          "DESCRIPTION", 125, 95, 105);
+                for (int i = 0; i < 5; ++i) {
+                    size_t offset = (size_t)i * 38U;
+                    if (offset >= strlen(item->description)) break;
+                    snprintf(line, sizeof(line), "%.*s", 38,
+                             item->description + offset);
+                    draw_text(renderer, 34 * sx,
+                              (555.0f + (float)i * 32.0f) * sy,
+                              line, 65, 45, 50);
+                }
+                draw_text(renderer, 34 * sx, 735 * sy,
+                          "SAVED ON THIS DEVICE", 125, 95, 105);
             }
         }
 
