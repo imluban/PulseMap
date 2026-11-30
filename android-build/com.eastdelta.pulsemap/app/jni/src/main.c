@@ -35,7 +35,6 @@ typedef struct {
     int confirmations;
 } ReportRecord;
 
-/* Previous format: status existed, confirmations did not. */
 typedef struct {
     char title[96];
     char location[96];
@@ -45,7 +44,6 @@ typedef struct {
     int status;
 } PreviousReportRecord;
 
-/* Original format: neither status nor confirmations existed. */
 typedef struct {
     char title[96];
     char location[96];
@@ -243,6 +241,7 @@ static void draw_text(SDL_Renderer *renderer,
                     scale,
                     scale
                 };
+
                 SDL_RenderFillRect(renderer, &pixel);
             }
         }
@@ -313,6 +312,7 @@ static void draw_bottom_nav(SDL_Renderer *renderer,
 
     draw_rect(renderer, 0, 815 * sy, 420 * sx, 85 * sy,
               255, 255, 255);
+
     draw_rect(renderer, 0, 815 * sy, 420 * sx, 2 * sy,
               230, 220, 224);
 
@@ -322,6 +322,7 @@ static void draw_bottom_nav(SDL_Renderer *renderer,
         if (i == active_tab) {
             draw_rect(renderer, (x + 8) * sx, 828 * sy,
                       124 * sx, 58 * sy, 248, 243, 245);
+
             draw_rect(renderer, (x + 48) * sx, 828 * sy,
                       44 * sx, 3 * sy, RED_R, RED_G, RED_B);
         }
@@ -492,12 +493,6 @@ static bool save_reports(void)
     return success;
 }
 
-/*
- * Loads all supported file formats:
- * 1. Current format with confirmations.
- * 2. Previous format with status but no confirmations.
- * 3. Original format with neither status nor confirmations.
- */
 static void load_reports(void)
 {
     char *directory = SDL_GetPrefPath("EastDelta", "PulseMap");
@@ -537,7 +532,6 @@ static void load_reports(void)
                 long legacy_size =
                     data_start + (long)count * (long)sizeof(LegacyReportRecord);
 
-                /* Current format. */
                 if (file_size == current_size &&
                     fseek(file, data_start, SEEK_SET) == 0) {
 
@@ -546,8 +540,6 @@ static void load_reports(void)
                         report_count = count;
                     }
                 }
-
-                /* Previous format: migrate status-enabled reports. */
                 else if (file_size == previous_size &&
                          fseek(file, data_start, SEEK_SET) == 0) {
 
@@ -584,8 +576,6 @@ static void load_reports(void)
                         save_reports();
                     }
                 }
-
-                /* Original format: migrate older reports. */
                 else if (file_size == legacy_size &&
                          fseek(file, data_start, SEEK_SET) == 0) {
 
@@ -791,6 +781,58 @@ static const char *report_status_name(int status)
         default:
             return "SUBMITTED";
     }
+}
+
+/* ---------------------------------------------------------
+   ACCOUNTABILITY INDEX AND STATUS STATISTICS
+   --------------------------------------------------------- */
+
+static size_t submitted_report_count(void)
+{
+    size_t count = 0;
+
+    for (size_t i = 0; i < report_count; ++i) {
+        if (reports[i].status == 0) {
+            count++;
+        }
+    }
+
+    return count;
+}
+
+static size_t under_review_report_count(void)
+{
+    size_t count = 0;
+
+    for (size_t i = 0; i < report_count; ++i) {
+        if (reports[i].status == 1) {
+            count++;
+        }
+    }
+
+    return count;
+}
+
+static size_t resolved_report_count(void)
+{
+    size_t count = 0;
+
+    for (size_t i = 0; i < report_count; ++i) {
+        if (reports[i].status == 2) {
+            count++;
+        }
+    }
+
+    return count;
+}
+
+static int accountability_index(void)
+{
+    if (report_count == 0) {
+        return 0;
+    }
+
+    return (int)((resolved_report_count() * 100) / report_count);
 }
 
 static void draw_filter_chip(SDL_Renderer *renderer,
@@ -1182,7 +1224,6 @@ int main(int argc, char *argv[])
                     screen = SCREEN_INCIDENTS;
                 }
 
-                /* Update report status. */
                 else if (selected_report < report_count &&
                          ty >= 700 && ty <= 765 &&
                          tx >= 18 && tx <= 402) {
@@ -1198,7 +1239,6 @@ int main(int argc, char *argv[])
                     }
                 }
 
-                /* Confirm that this is also an issue for you. */
                 else if (selected_report < report_count &&
                          ty >= 770 && ty <= 810 &&
                          tx >= 18 && tx <= 402) {
@@ -1253,10 +1293,31 @@ int main(int argc, char *argv[])
         /* DASHBOARD */
 
         if (screen == SCREEN_DASHBOARD) {
-            char count_text[48];
+            char score_text[48];
+            char submitted_text[24];
+            char review_text[24];
+            char resolved_text[24];
+            char rate_text[48];
 
-            snprintf(count_text, sizeof(count_text),
-                     "%u", (unsigned)report_count);
+            size_t submitted = submitted_report_count();
+            size_t reviewing = under_review_report_count();
+            size_t resolved = resolved_report_count();
+
+            snprintf(score_text, sizeof(score_text),
+                     "%d%%", accountability_index());
+
+            snprintf(submitted_text, sizeof(submitted_text),
+                     "%u", (unsigned)submitted);
+
+            snprintf(review_text, sizeof(review_text),
+                     "%u", (unsigned)reviewing);
+
+            snprintf(resolved_text, sizeof(resolved_text),
+                     "%u", (unsigned)resolved);
+
+            snprintf(rate_text, sizeof(rate_text),
+                     "%u REPORTS TRACKED",
+                     (unsigned)report_count);
 
             draw_rect(renderer, 0, 0, output_w, 238 * sy,
                       79, 16, 37);
@@ -1280,24 +1341,46 @@ int main(int argc, char *argv[])
                       "REPORT ISSUES. CREATE CHANGE.",
                       245, 220, 228);
 
+            /* ACCOUNTABILITY OVERVIEW */
+
             draw_rect(renderer, 16 * sx, 258 * sy,
                       388 * sx, 128 * sy, 248, 243, 245);
 
-            draw_text(renderer, 32 * sx, 278 * sy,
-                      "CAMPUS AT A GLANCE", RED_R, RED_G, RED_B);
+            draw_text(renderer, 32 * sx, 275 * sy,
+                      "ACCOUNTABILITY OVERVIEW",
+                      RED_R, RED_G, RED_B);
 
-            draw_text(renderer, 34 * sx, 319 * sy,
-                      count_text, 65, 25, 40);
+            /* Submitted */
 
-            draw_text(renderer, 83 * sx, 324 * sy,
-                      "REPORTS SUBMITTED", 90, 75, 80);
+            draw_text(renderer, 55 * sx, 312 * sy,
+                      submitted_text, RED_R, RED_G, RED_B);
 
-            draw_rect(renderer, 32 * sx, 354 * sy,
+            draw_text(renderer, 30 * sx, 344 * sy,
+                      "SUBMITTED", 90, 75, 80);
+
+            /* Under review */
+
+            draw_text(renderer, 185 * sx, 312 * sy,
+                      review_text, 175, 125, 35);
+
+            draw_text(renderer, 154 * sx, 344 * sy,
+                      "IN REVIEW", 90, 75, 80);
+
+            /* Resolved */
+
+            draw_text(renderer, 320 * sx, 312 * sy,
+                      resolved_text, 35, 125, 75);
+
+            draw_text(renderer, 294 * sx, 344 * sy,
+                      "RESOLVED", 90, 75, 80);
+
+            draw_rect(renderer, 32 * sx, 370 * sy,
                       354 * sx, 1.5f * sy, 225, 211, 216);
 
-            draw_text(renderer, 32 * sx, 365 * sy,
-                      "SAVED PRIVATELY ON THIS DEVICE",
-                      115, 95, 102);
+            draw_text(renderer, 32 * sx, 375 * sy,
+                      rate_text, 115, 95, 102);
+
+            /* CAMPUS PROBLEM RADAR */
 
             draw_rect(renderer, 16 * sx, 407 * sy,
                       388 * sx, 124 * sy, 255, 255, 255);
@@ -1306,19 +1389,21 @@ int main(int argc, char *argv[])
                       5 * sx, 124 * sy, RED_R, RED_G, RED_B);
 
             draw_text(renderer, 32 * sx, 429 * sy,
-                      "CAMPUS PROBLEM RADAR", RED_R, RED_G, RED_B);
+                      "CAMPUS PROBLEM RADAR",
+                      RED_R, RED_G, RED_B);
 
             draw_text(renderer, 32 * sx, 465 * sy,
-                      report_count ?
-                      "YOUR REPORTS ARE BEING TRACKED" :
-                      "READY TO HEAR YOUR FIRST REPORT",
+                      "ACCOUNTABILITY INDEX",
                       55, 50, 52);
 
             draw_text(renderer, 32 * sx, 496 * sy,
-                      report_count ?
-                      "THANK YOU FOR HELPING THE CAMPUS" :
-                      "SPOT AN ISSUE AND LET THE CAMPUS KNOW",
+                      score_text, RED_R, RED_G, RED_B);
+
+            draw_text(renderer, 100 * sx, 496 * sy,
+                      "RESOLUTION RATE",
                       110, 100, 105);
+
+            /* REPORT BUTTON */
 
             draw_rect(renderer, 16 * sx, 555 * sy,
                       388 * sx, 90 * sy, RED_R, RED_G, RED_B);
@@ -1332,6 +1417,8 @@ int main(int argc, char *argv[])
             draw_text(renderer, 38 * sx, 612 * sy,
                       "TELL US WHAT NEEDS ATTENTION",
                       245, 220, 228);
+
+            /* PROBLEM LIST BUTTON */
 
             draw_rect(renderer, 16 * sx, 665 * sy,
                       388 * sx, 85 * sy, 248, 243, 245);
@@ -1683,7 +1770,6 @@ int main(int argc, char *argv[])
                 draw_text(renderer, 260 * sx, 740 * sy,
                           "UPDATE", 255, 255, 255);
 
-                /* Collective verification button. */
                 snprintf(confirmation_label,
                          sizeof(confirmation_label),
                          "SAME ISSUE: %d  + CONFIRM",
