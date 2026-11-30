@@ -1,4 +1,4 @@
-/*
+﻿/*
   Simple DirectMedia Layer
   Copyright (C) 1997-2026 Sam Lantinga <slouken@libsdl.org>
 
@@ -591,7 +591,9 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *reserved)
     register_methods(env, "org/libsdl/app/SDLControllerManager", SDLControllerManager_tab, SDL_arraysize(SDLControllerManager_tab));
 #endif
 #ifndef SDL_HIDAPI_DISABLED
+    #ifndef SDL_HIDAPI_DISABLED
     register_methods(env, "org/libsdl/app/HIDDeviceManager", HIDDeviceManager_tab, SDL_arraysize(HIDDeviceManager_tab));
+#endif
 #endif
 
     return JNI_VERSION_1_4;
@@ -3777,3 +3779,4 @@ void Android_JNI_SetBackButtonTrapActive(bool enabled)
 }
 
 #endif // SDL_PLATFORM_ANDROID
+
