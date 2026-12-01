@@ -811,6 +811,7 @@ int main(int argc, char *argv[])
     int incident_filter = -1;
 
     size_t selected_report = 0;
+bool detail_from_admin = false;
 
     bool finger_down = false;
     bool finger_moved = false;
@@ -967,7 +968,7 @@ int main(int argc, char *argv[])
                     incident_filter = -1;
                     search_query[0] = '\0';
 
-                    screen = SCREEN_INCIDENTS;
+                    screen = detail_from_admin ? SCREEN_ADMIN : SCREEN_INCIDENTS;
                 }
                 else {
                     stop_text_input(window, &active);
@@ -994,7 +995,7 @@ int main(int argc, char *argv[])
                     incident_filter = -1;
                     search_query[0] = '\0';
 
-                    screen = SCREEN_INCIDENTS;
+                    screen = detail_from_admin ? SCREEN_ADMIN : SCREEN_INCIDENTS;
                 }
                 else if (tx >= 16 && tx <= 404 &&
                          ty >= 765 && ty <= 805) {
@@ -1134,6 +1135,7 @@ int main(int argc, char *argv[])
 
                             stop_text_input(window, &active);
                             selected_report = index;
+            detail_from_admin = false;
                             screen = SCREEN_DETAIL;
                         }
                     }
@@ -1146,7 +1148,7 @@ int main(int argc, char *argv[])
                 if (ty >= 35 && ty <= 115 &&
                     tx >= 15 && tx <= 180) {
 
-                    screen = SCREEN_INCIDENTS;
+                    screen = detail_from_admin ? SCREEN_ADMIN : SCREEN_INCIDENTS;
                 }
                 else if (selected_report < report_count &&
                          ty >= 700 && ty <= 765 &&
@@ -1193,7 +1195,7 @@ int main(int argc, char *argv[])
                     incident_filter = -1;
                     search_query[0] = '\0';
 
-                    screen = SCREEN_INCIDENTS;
+                    screen = detail_from_admin ? SCREEN_ADMIN : SCREEN_INCIDENTS;
                 }
             }
 
@@ -1214,6 +1216,7 @@ int main(int argc, char *argv[])
 
                     if (row < visible_count) {
                         selected_report = report_count - 1 - row;
+            detail_from_admin = true;
                         screen = SCREEN_DETAIL;
                     }
                 }
@@ -1624,7 +1627,7 @@ int main(int argc, char *argv[])
 
         else if (screen == SCREEN_DETAIL) {
             if (selected_report >= report_count) {
-                screen = SCREEN_INCIDENTS;
+                screen = detail_from_admin ? SCREEN_ADMIN : SCREEN_INCIDENTS;
             }
             else {
                 const ReportRecord *item = &reports[selected_report];
