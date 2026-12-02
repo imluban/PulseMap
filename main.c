@@ -1,4 +1,4 @@
-
+﻿
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
 #include <stdio.h>
@@ -1270,110 +1270,153 @@ bool detail_from_admin = false;
                      "%u REPORTS TRACKED",
                      (unsigned)report_count);
 
-            draw_rect(renderer, 0, 0, output_w, 238 * sy,
+            /* DASHBOARD BACKGROUND */
+
+            draw_rect(renderer, 0, 0, output_w, output_h,
+                      249, 246, 247);
+
+            /* BRAND HEADER */
+
+            draw_rect(renderer, 0, 0, output_w, 220 * sy,
                       79, 16, 37);
 
-            draw_rect(renderer, 0, 0, 7 * sx, 238 * sy,
-                      165, 55, 82);
+            draw_rect(renderer, 0, 0, 7 * sx, 220 * sy,
+                      190, 91, 116);
 
-            draw_text(renderer, 25 * sx, 35 * sy,
+            draw_text(renderer, 25 * sx, 34 * sy,
                       "PULSEMAP", 255, 255, 255);
 
-            draw_text(renderer, 25 * sx, 68 * sy,
-                      "EAST DELTA UNIVERSITY", 245, 220, 228);
+            draw_text(renderer, 25 * sx, 69 * sy,
+                      "EAST DELTA UNIVERSITY",
+                      239, 211, 220);
 
-            draw_rect(renderer, 25 * sx, 105 * sy,
-                      58 * sx, 4 * sy, 220, 155, 170);
+            draw_rect(renderer, 25 * sx, 104 * sy,
+                      62 * sx, 4 * sy,
+                      215, 147, 166);
 
-            draw_text(renderer, 25 * sx, 132 * sy,
-                      "YOUR CAMPUS. YOUR VOICE.", 255, 255, 255);
+            draw_text(renderer, 25 * sx, 130 * sy,
+                      "YOUR CAMPUS. YOUR VOICE.",
+                      255, 255, 255);
 
-            draw_text(renderer, 25 * sx, 169 * sy,
+            draw_text(renderer, 25 * sx, 164 * sy,
                       "REPORT ISSUES. CREATE CHANGE.",
-                      245, 220, 228);
+                      239, 211, 220);
 
-            draw_rect(renderer, 16 * sx, 258 * sy,
-                      388 * sx, 128 * sy, 248, 243, 245);
+            draw_rect(renderer, 25 * sx, 190 * sy,
+                      174 * sx, 1.5f * sy,
+                      145, 66, 87);
 
-            draw_text(renderer, 32 * sx, 275 * sy,
-                      "ACCOUNTABILITY OVERVIEW",
+            /* ACCOUNTABILITY STATISTICS */
+
+            draw_rect(renderer, 16 * sx, 238 * sy,
+                      388 * sx, 143 * sy,
+                      255, 255, 255);
+
+            draw_rect(renderer, 16 * sx, 238 * sy,
+                      388 * sx, 4 * sy,
                       RED_R, RED_G, RED_B);
 
-            draw_text(renderer, 55 * sx, 312 * sy,
-                      submitted_text, RED_R, RED_G, RED_B);
+            draw_text(renderer, 32 * sx, 258 * sy,
+                      "CAMPUS OVERVIEW",
+                      RED_R, RED_G, RED_B);
 
-            draw_text(renderer, 30 * sx, 344 * sy,
-                      "SUBMITTED", 90, 75, 80);
+            draw_text(renderer, 32 * sx, 286 * sy,
+                      "LIVE ACCOUNTABILITY STATUS",
+                      130, 112, 118);
 
-            draw_text(renderer, 185 * sx, 312 * sy,
-                      review_text, 175, 125, 35);
+            draw_text(renderer, 55 * sx, 319 * sy,
+                      submitted_text,
+                      RED_R, RED_G, RED_B);
 
-            draw_text(renderer, 154 * sx, 344 * sy,
-                      "IN REVIEW", 90, 75, 80);
+            draw_text(renderer, 30 * sx, 348 * sy,
+                      "SUBMITTED", 100, 85, 91);
 
-            draw_text(renderer, 320 * sx, 312 * sy,
-                      resolved_text, 35, 125, 75);
+            draw_text(renderer, 185 * sx, 319 * sy,
+                      review_text, 190, 130, 43);
 
-            draw_text(renderer, 294 * sx, 344 * sy,
-                      "RESOLVED", 90, 75, 80);
+            draw_text(renderer, 154 * sx, 348 * sy,
+                      "IN REVIEW", 100, 85, 91);
+
+            draw_text(renderer, 320 * sx, 319 * sy,
+                      resolved_text, 40, 139, 91);
+
+            draw_text(renderer, 294 * sx, 348 * sy,
+                      "RESOLVED", 100, 85, 91);
 
             draw_rect(renderer, 32 * sx, 370 * sy,
-                      354 * sx, 1.5f * sy, 225, 211, 216);
+                      354 * sx, 1.5f * sy,
+                      235, 224, 228);
 
-            draw_text(renderer, 32 * sx, 375 * sy,
-                      rate_text, 115, 95, 102);
+            /* CAMPUS PROBLEM RADAR */
 
-            draw_rect(renderer, 16 * sx, 407 * sy,
-                      388 * sx, 124 * sy, 255, 255, 255);
+            draw_rect(renderer, 16 * sx, 399 * sy,
+                      388 * sx, 132 * sy,
+                      255, 255, 255);
 
-            draw_rect(renderer, 16 * sx, 407 * sy,
-                      5 * sx, 124 * sy, RED_R, RED_G, RED_B);
+            draw_rect(renderer, 16 * sx, 399 * sy,
+                      6 * sx, 132 * sy,
+                      RED_R, RED_G, RED_B);
 
-            draw_text(renderer, 32 * sx, 429 * sy,
+            draw_text(renderer, 34 * sx, 419 * sy,
                       "CAMPUS PROBLEM RADAR",
                       RED_R, RED_G, RED_B);
 
-            draw_text(renderer, 32 * sx, 465 * sy,
+            draw_text(renderer, 34 * sx, 454 * sy,
                       "ACCOUNTABILITY INDEX",
-                      55, 50, 52);
+                      75, 65, 70);
 
-            draw_text(renderer, 32 * sx, 496 * sy,
-                      score_text, RED_R, RED_G, RED_B);
+            draw_text(renderer, 34 * sx, 486 * sy,
+                      score_text,
+                      RED_R, RED_G, RED_B);
 
-            draw_text(renderer, 100 * sx, 496 * sy,
+            draw_text(renderer, 104 * sx, 486 * sy,
                       "RESOLUTION RATE",
-                      110, 100, 105);
+                      115, 103, 109);
+
+            draw_text(renderer, 34 * sx, 512 * sy,
+                      rate_text, 135, 117, 123);
+
+            /* PRIMARY ACTION: REPORT */
 
             draw_rect(renderer, 16 * sx, 555 * sy,
-                      388 * sx, 90 * sy, RED_R, RED_G, RED_B);
+                      388 * sx, 90 * sy,
+                      RED_R, RED_G, RED_B);
 
             draw_rect(renderer, 16 * sx, 555 * sy,
-                      7 * sx, 90 * sy, 175, 75, 100);
+                      7 * sx, 90 * sy,
+                      190, 91, 116);
 
             draw_text(renderer, 38 * sx, 580 * sy,
-                      "REPORT A PROBLEM", 255, 255, 255);
+                      "REPORT A PROBLEM",
+                      255, 255, 255);
 
             draw_text(renderer, 38 * sx, 612 * sy,
                       "TELL US WHAT NEEDS ATTENTION",
                       245, 220, 228);
 
-            draw_rect(renderer, 16 * sx, 665 * sy,
-                      388 * sx, 85 * sy, 248, 243, 245);
+            /* SECONDARY ACTION: PROBLEM LIST */
 
             draw_rect(renderer, 16 * sx, 665 * sy,
-                      5 * sx, 85 * sy, RED_R, RED_G, RED_B);
+                      388 * sx, 85 * sy,
+                      255, 255, 255);
+
+            draw_rect(renderer, 16 * sx, 665 * sy,
+                      5 * sx, 85 * sy,
+                      RED_R, RED_G, RED_B);
 
             draw_text(renderer, 35 * sx, 689 * sy,
-                      "VIEW PROBLEM LIST", RED_R, RED_G, RED_B);
+                      "VIEW PROBLEM LIST",
+                      RED_R, RED_G, RED_B);
 
             draw_text(renderer, 35 * sx, 720 * sy,
-                      "BROWSE YOUR SUBMITTED REPORTS",
-                      105, 90, 96);
+                      "BROWSE CAMPUS REPORTS",
+                      115, 103, 109);
 
-            /* ADMIN DASHBOARD BUTTON */
+            /* ADMIN ACCESS */
 
             draw_rect(renderer, 16 * sx, 765 * sy,
-                      388 * sx, 38 * sy, 248, 243, 245);
+                      388 * sx, 38 * sy,
+                      242, 232, 235);
 
             draw_text(renderer, 35 * sx, 780 * sy,
                       "OPEN ADMIN DASHBOARD",
@@ -1592,17 +1635,7 @@ bool detail_from_admin = false;
                             sev_b = 45;
                         }
 
-                        draw_rect(renderer, 18 * sx, y * sy,
-                                  384 * sx, 108 * sy,
-                                  248, 243, 245);
-
-                        draw_rect(renderer, 18 * sx, y * sy,
-                                  4 * sx, 108 * sy,
-                                  sev_r, sev_g, sev_b);
-
-                        draw_text(renderer, 32 * sx, (y + 17) * sy,
-                                  reports[index].title,
-                                  65, 30, 42);
+                        /* RESTORE REPORT INFORMATION */
 
                         snprintf(meta, sizeof(meta), "%s  /  %s",
                                  (reports[index].category >= 0 &&
@@ -1612,15 +1645,42 @@ bool detail_from_admin = false;
                                   reports[index].severity < 4)
                                  ? severities[reports[index].severity] : "Medium");
 
-                        draw_text(renderer, 32 * sx, (y + 47) * sy,
-                                  meta, sev_r, sev_g, sev_b);
-
                         snprintf(detail, sizeof(detail),
                                  "%.24s  -  %.32s",
                                  reports[index].location,
                                  reports[index].description);
+                        /* CLEAN REPORT CARD */
 
-                        draw_text(renderer, 32 * sx, (y + 78) * sy,
+                        draw_rect(renderer, 18 * sx, y * sy,
+                                  384 * sx, 108 * sy,
+                                  255, 255, 255);
+
+                        /* SEVERITY INDICATOR */
+
+                        draw_rect(renderer, 18 * sx, y * sy,
+                                  5 * sx, 108 * sy,
+                                  sev_r, sev_g, sev_b);
+
+                        /* REPORT TITLE */
+
+                        draw_text(renderer, 34 * sx, (y + 15) * sy,
+                                  reports[index].title,
+                                  65, 30, 42);
+
+                        /* CATEGORY AND SEVERITY */
+
+                        draw_text(renderer, 34 * sx, (y + 44) * sy,
+                                  meta, sev_r, sev_g, sev_b);
+
+                        /* INFORMATION DIVIDER */
+
+                        draw_rect(renderer, 34 * sx, (y + 70) * sy,
+                                  350 * sx, 1.5f * sy,
+                                  237, 229, 232);
+
+                        /* LOCATION AND DESCRIPTION */
+
+                        draw_text(renderer, 34 * sx, (y + 79) * sy,
                                   detail, 100, 90, 95);
                     }
                 }
@@ -1917,3 +1977,4 @@ bool detail_from_admin = false;
 
     return 0;
 }
+
