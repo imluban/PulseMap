@@ -1,4 +1,4 @@
-﻿
+
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
 #include <stdio.h>
@@ -275,7 +275,11 @@ static void draw_button(SDL_Renderer *renderer,
               380 * sx, 75 * sy,
               RED_R, RED_G, RED_B);
 
-    draw_text(renderer, 110 * sx, (y + 32) * sy,
+    /* Center the button label horizontally. */
+    int text_width = (int)strlen(label) * 10;
+    float text_x = 20.0f + (380.0f - (float)text_width) / 2.0f;
+
+    draw_text(renderer, text_x * sx, (y + 32) * sy,
               label, 255, 255, 255);
 }
 
@@ -1486,10 +1490,6 @@ bool detail_from_admin = false;
                           "TELL US WHAT NEEDS ATTENTION",
                           125, 105, 112);
 
-                draw_text(renderer, 32 * sx, 220 * sy,
-                          "Your report helps improve campus life.",
-                          155, 140, 147);
-
                 /* TITLE */
 
                 draw_field(renderer, sx, sy,
@@ -1510,8 +1510,7 @@ bool detail_from_admin = false;
 
                 /* CATEGORY */
 
-                draw_text(renderer, 25 * sx, 610 * sy,
-                          "CATEGORY",
+                draw_text(renderer, 25 * sx, 590 * sy, "CATEGORY",
                           100, 85, 93);
 
                 draw_rect(renderer, 20 * sx, 620 * sy,
@@ -1528,8 +1527,7 @@ bool detail_from_admin = false;
 
                 /* SEVERITY */
 
-                draw_text(renderer, 25 * sx, 690 * sy,
-                          "SEVERITY",
+                draw_text(renderer, 25 * sx, 678 * sy, "SEVERITY",
                           100, 85, 93);
 
                 draw_rect(renderer, 20 * sx, 700 * sy,
