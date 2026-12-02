@@ -1426,8 +1426,19 @@ bool detail_from_admin = false;
         /* REPORT SCREEN */
 
         else if (screen == SCREEN_REPORT) {
+
+            /* PAGE BACKGROUND */
+
+            draw_rect(renderer, 0, 0, output_w, output_h,
+                      249, 246, 247);
+
+            /* BURGUNDY HEADER */
+
             draw_rect(renderer, 0, 0, output_w, 150 * sy,
                       RED_R, RED_G, RED_B);
+
+            draw_rect(renderer, 0, 0, 7 * sx, 150 * sy,
+                      190, 91, 116);
 
             draw_text(renderer, 25 * sx, 55 * sy,
                       "< BACK", 255, 255, 255);
@@ -1435,8 +1446,23 @@ bool detail_from_admin = false;
             draw_text(renderer, 25 * sx, 105 * sy,
                       "REPORT A PROBLEM", 255, 255, 255);
 
+            /* FORM CARD */
+
+            draw_rect(renderer, 16 * sx, 170 * sy,
+                      388 * sx, 620 * sy,
+                      255, 255, 255);
+
+            draw_rect(renderer, 16 * sx, 170 * sy,
+                      388 * sx, 5 * sy,
+                      RED_R, RED_G, RED_B);
+
             if (keyboard_visible) {
+
                 draw_done_button(renderer, sx, sy);
+
+                draw_text(renderer, 32 * sx, 163 * sy,
+                          "TELL US WHAT NEEDS ATTENTION",
+                          125, 105, 112);
 
                 draw_field(renderer, sx, sy,
                            180, 55, "PROBLEM TITLE",
@@ -1452,47 +1478,87 @@ bool detail_from_admin = false;
 
                 draw_text(renderer, 25 * sx, 500 * sy,
                           "Finish typing, then tap DONE.",
-                          100, 100, 100);
+                          120, 105, 110);
             }
             else {
+
+                draw_text(renderer, 32 * sx, 190 * sy,
+                          "TELL US WHAT NEEDS ATTENTION",
+                          125, 105, 112);
+
+                draw_text(renderer, 32 * sx, 220 * sy,
+                          "Your report helps improve campus life.",
+                          155, 140, 147);
+
+                /* TITLE */
+
                 draw_field(renderer, sx, sy,
                            250, 55, "PROBLEM TITLE",
                            title, active == FIELD_TITLE);
+
+                /* LOCATION */
 
                 draw_field(renderer, sx, sy,
                            350, 55, "CAMPUS LOCATION",
                            location, active == FIELD_LOCATION);
 
+                /* DESCRIPTION */
+
                 draw_field(renderer, sx, sy,
                            450, 110, "DESCRIPTION",
                            description, active == FIELD_DESCRIPTION);
 
+                /* CATEGORY */
+
                 draw_text(renderer, 25 * sx, 610 * sy,
-                          "CATEGORY (TAP TO CHANGE)",
-                          70, 70, 70);
+                          "CATEGORY",
+                          100, 85, 93);
 
                 draw_rect(renderer, 20 * sx, 620 * sy,
-                          380 * sx, 55 * sy, 248, 243, 245);
+                          380 * sx, 55 * sy,
+                          249, 245, 247);
+
+                draw_rect(renderer, 20 * sx, 620 * sy,
+                          5 * sx, 55 * sy,
+                          RED_R, RED_G, RED_B);
 
                 draw_text(renderer, 35 * sx, 642 * sy,
-                          categories[category], RED_R, RED_G, RED_B);
+                          categories[category],
+                          RED_R, RED_G, RED_B);
+
+                /* SEVERITY */
 
                 draw_text(renderer, 25 * sx, 690 * sy,
-                          "SEVERITY (TAP TO CHANGE)",
-                          70, 70, 70);
+                          "SEVERITY",
+                          100, 85, 93);
 
                 draw_rect(renderer, 20 * sx, 700 * sy,
-                          380 * sx, 55 * sy, 248, 243, 245);
+                          380 * sx, 55 * sy,
+                          249, 245, 247);
+
+                draw_rect(renderer, 20 * sx, 700 * sy,
+                          5 * sx, 55 * sy,
+                          severity >= 2 ? 190 : 175,
+                          severity >= 2 ? 35 : 125,
+                          severity >= 2 ? 45 : 35);
 
                 draw_text(renderer, 35 * sx, 722 * sy,
-                          severities[severity], RED_R, RED_G, RED_B);
+                          severities[severity],
+                          severity >= 2 ? 190 : RED_R,
+                          severity >= 2 ? 35 : RED_G,
+                          severity >= 2 ? 45 : RED_B);
+
+                /* VALIDATION MESSAGE */
 
                 if (error_message[0] != '\0') {
                     draw_text(renderer, 25 * sx, 775 * sy,
                               error_message, 200, 35, 35);
                 }
 
-                draw_button(renderer, sx, sy, 790, "SUBMIT REPORT");
+                /* SUBMIT BUTTON */
+
+                draw_button(renderer, sx, sy, 790,
+                            "SUBMIT REPORT");
             }
         }
 
