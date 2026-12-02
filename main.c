@@ -1708,42 +1708,74 @@ bool detail_from_admin = false;
                 draw_text(renderer, 24 * sx, 100 * sy,
                           "REPORT DETAILS", 255, 255, 255);
 
+                /* REPORT DETAILS CARD */
+
                 draw_rect(renderer, 18 * sx, 195 * sy,
                           384 * sx, 590 * sy,
-                          248, 243, 245);
+                          255, 255, 255);
+
+                draw_rect(renderer, 18 * sx, 195 * sy,
+                          384 * sx, 5 * sy,
+                          RED_R, RED_G, RED_B);
+
+                /* PROBLEM TITLE */
 
                 draw_text(renderer, 34 * sx, 225 * sy,
-                          "PROBLEM TITLE", 125, 95, 105);
+                          "PROBLEM TITLE", 135, 112, 119);
 
                 draw_text(renderer, 34 * sx, 260 * sy,
                           item->title, RED_R, RED_G, RED_B);
 
-                draw_text(renderer, 34 * sx, 320 * sy,
-                          "CATEGORY", 125, 95, 105);
+                draw_rect(renderer, 34 * sx, 294 * sy,
+                          350 * sx, 1.5f * sy,
+                          237, 229, 232);
 
-                draw_text(renderer, 34 * sx, 355 * sy,
+                /* CATEGORY PANEL */
+
+                draw_rect(renderer, 30 * sx, 310 * sy,
+                          170 * sx, 86 * sy,
+                          249, 245, 247);
+
+                draw_text(renderer, 44 * sx, 322 * sy,
+                          "CATEGORY", 135, 112, 119);
+
+                draw_text(renderer, 44 * sx, 357 * sy,
                           (item->category >= 0 && item->category < 5)
                           ? categories[item->category] : "Other",
                           65, 45, 50);
 
-                draw_text(renderer, 220 * sx, 320 * sy,
-                          "SEVERITY", 125, 95, 105);
+                /* SEVERITY PANEL */
 
-                draw_text(renderer, 220 * sx, 355 * sy,
+                draw_rect(renderer, 211 * sx, 310 * sy,
+                          173 * sx, 86 * sy,
+                          249, 245, 247);
+
+                draw_text(renderer, 225 * sx, 322 * sy,
+                          "SEVERITY", 135, 112, 119);
+
+                draw_text(renderer, 225 * sx, 357 * sy,
                           (item->severity >= 0 && item->severity < 4)
                           ? severities[item->severity] : "Medium",
                           (item->severity >= 2) ? 190 : RED_R,
                           (item->severity >= 2) ? 35 : RED_G,
                           (item->severity >= 2) ? 45 : RED_B);
 
+                /* CAMPUS LOCATION */
+
                 draw_text(renderer, 34 * sx, 420 * sy,
-                          "CAMPUS LOCATION", 125, 95, 105);
+                          "CAMPUS LOCATION", 135, 112, 119);
 
                 draw_text(renderer, 34 * sx, 455 * sy,
                           item->location, 65, 45, 50);
 
+                draw_rect(renderer, 34 * sx, 490 * sy,
+                          350 * sx, 1.5f * sy,
+                          237, 229, 232);
+
+                /* DESCRIPTION */
+
                 draw_text(renderer, 34 * sx, 520 * sy,
-                          "DESCRIPTION", 125, 95, 105);
+                          "DESCRIPTION", 135, 112, 119);
 
                 for (int i = 0; i < 5; ++i) {
                     size_t offset = (size_t)i * 38U;
@@ -1758,14 +1790,28 @@ bool detail_from_admin = false;
                               line, 65, 45, 50);
                 }
 
-                draw_text(renderer, 34 * sx, 710 * sy,
-                          "REPORT STATUS", 125, 95, 105);
+                /* STATUS SECTION */
 
-                draw_text(renderer, 34 * sx, 744 * sy,
+                draw_rect(renderer, 30 * sx, 695 * sy,
+                          354 * sx, 1.5f * sy,
+                          237, 229, 232);
+
+                draw_text(renderer, 34 * sx, 710 * sy,
+                          "REPORT STATUS", 135, 112, 119);
+
+                draw_rect(renderer, 30 * sx, 735 * sy,
+                          170 * sx, 38 * sy,
+                          item->status == 2 ? 235 : 249,
+                          item->status == 2 ? 246 : 245,
+                          item->status == 2 ? 239 : 247);
+
+                draw_text(renderer, 42 * sx, 744 * sy,
                           report_status_name(item->status),
                           item->status == 2 ? 35 : RED_R,
                           item->status == 2 ? 125 : RED_G,
                           item->status == 2 ? 75 : RED_B);
+
+                /* UPDATE BUTTON - ORIGINAL POSITION */
 
                 draw_rect(renderer, 220 * sx, 720 * sy,
                           165 * sx, 48 * sy,
@@ -1773,6 +1819,8 @@ bool detail_from_admin = false;
 
                 draw_text(renderer, 260 * sx, 740 * sy,
                           "UPDATE", 255, 255, 255);
+
+                /* CONFIRMATION BUTTON - ORIGINAL POSITION */
 
                 snprintf(confirmation_label,
                          sizeof(confirmation_label),
