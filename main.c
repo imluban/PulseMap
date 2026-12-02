@@ -816,7 +816,10 @@ bool detail_from_admin = false;
     bool finger_down = false;
     bool finger_moved = false;
     float finger_last_y = 0.0f;
+    float finger_start_x = 0.0f;
+    float finger_start_y = 0.0f;
 
+    SDL_SetHint(SDL_HINT_MOUSE_TOUCH_EVENTS, "0");
     if (!SDL_Init(SDL_INIT_VIDEO)) {
         SDL_Log("SDL initialization failed: %s", SDL_GetError());
         return 1;
@@ -903,27 +906,31 @@ bool detail_from_admin = false;
             if (event.type == SDL_EVENT_FINGER_DOWN) {
                 finger_down = true;
                 finger_moved = false;
-                finger_last_y = event.tfinger.y * SCREEN_H;
+                finger_start_x = event.tfinger.x * SCREEN_W;
+                finger_start_y = event.tfinger.y * SCREEN_H;
+                finger_last_y = finger_start_y;
                 continue;
             }
 
             if (event.type == SDL_EVENT_FINGER_MOTION && finger_down) {
+                float current_x = event.tfinger.x * SCREEN_W;
                 float current_y = event.tfinger.y * SCREEN_H;
-                float delta_y = current_y - finger_last_y;
+                float dx = current_x - finger_start_x;
+                float dy = current_y - finger_start_y;
 
-                if (screen == SCREEN_INCIDENTS && report_count > 0 &&
-                    (finger_moved || current_y < 810.0f)) {
+                if (!finger_moved && (dx * dx + dy * dy > 100.0f)) {
+                    finger_moved = true;
+                }
 
-                    if (delta_y > 2.0f || delta_y < -2.0f) {
-                        finger_moved = true;
-                        incidents_scroll -= delta_y;
+                if (finger_moved && screen == SCREEN_INCIDENTS &&
+                    report_count > 0 && finger_start_y < 810.0f) {
+                    incidents_scroll -= current_y - finger_last_y;
 
-                        float max_scroll =
-                            incidents_max_scroll(incident_filter, search_query);
+                    float max_scroll =
+                        incidents_max_scroll(incident_filter, search_query);
 
-                        if (incidents_scroll < 0.0f) incidents_scroll = 0.0f;
-                        if (incidents_scroll > max_scroll) incidents_scroll = max_scroll;
-                    }
+                    if (incidents_scroll < 0.0f) incidents_scroll = 0.0f;
+                    if (incidents_scroll > max_scroll) incidents_scroll = max_scroll;
                 }
 
                 finger_last_y = current_y;
@@ -942,11 +949,8 @@ bool detail_from_admin = false;
                 finger_down = false;
                 finger_moved = false;
             }
-            else if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
-                     event.button.button == SDL_BUTTON_LEFT) {
-
-                tx = event.button.x * SCREEN_W / window_w;
-                ty = event.button.y * SCREEN_H / window_h;
+            else if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
+                continue;
             }
 
             if (tx < 0 || ty < 0) continue;
@@ -968,7 +972,7 @@ bool detail_from_admin = false;
                     incident_filter = -1;
                     search_query[0] = '\0';
 
-                    screen = detail_from_admin ? SCREEN_ADMIN : SCREEN_INCIDENTS;
+                    screen = SCREEN_INCIDENTS;
                 }
                 else {
                     stop_text_input(window, &active);
@@ -995,7 +999,7 @@ bool detail_from_admin = false;
                     incident_filter = -1;
                     search_query[0] = '\0';
 
-                    screen = detail_from_admin ? SCREEN_ADMIN : SCREEN_INCIDENTS;
+                    screen = SCREEN_INCIDENTS;
                 }
                 else if (tx >= 16 && tx <= 404 &&
                          ty >= 765 && ty <= 805) {
@@ -1195,7 +1199,7 @@ bool detail_from_admin = false;
                     incident_filter = -1;
                     search_query[0] = '\0';
 
-                    screen = detail_from_admin ? SCREEN_ADMIN : SCREEN_INCIDENTS;
+                    screen = SCREEN_INCIDENTS;
                 }
             }
 
