@@ -16,10 +16,10 @@
                     "to": {
                         "startLines": "6",
                         "startColumns": "4",
-                        "startOffsets": "241",
+                        "startOffsets": "245",
                         "endLines": "12",
                         "endColumns": "12",
-                        "endOffsets": "542"
+                        "endOffsets": "546"
                     }
                 },
                 {
@@ -45,15 +45,15 @@
                         "startLines": "1",
                         "startColumns": "4",
                         "startOffsets": "16",
-                        "endColumns": "41",
-                        "endOffsets": "53"
+                        "endColumns": "45",
+                        "endOffsets": "57"
                     },
                     "to": {
                         "startLines": "5",
                         "startColumns": "4",
                         "startOffsets": "199",
-                        "endColumns": "41",
-                        "endOffsets": "236"
+                        "endColumns": "45",
+                        "endOffsets": "240"
                     }
                 }
             ]

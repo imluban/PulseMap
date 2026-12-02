@@ -436,6 +436,7 @@ static bool save_reports(void)
 {
     char *directory = SDL_GetPrefPath("EastDelta", "PulseMap");
     char path[1024];
+    char temporary_path[1060];
     FILE *file;
     bool success = false;
 
@@ -447,18 +448,39 @@ static bool save_reports(void)
         return false;
     }
 
-    file = fopen(path, "wb");
+    if (snprintf(temporary_path, sizeof(temporary_path),
+                 "%s.tmp", path) >= (int)sizeof(temporary_path)) {
+        SDL_free(directory);
+        return false;
+    }
+
+    file = fopen(temporary_path, "wb");
 
     if (file != NULL) {
         uint32_t count = (uint32_t)report_count;
 
-        if (fwrite(&count, sizeof(count), 1, file) == 1 &&
+        success =
+            fwrite(&count, sizeof(count), 1, file) == 1 &&
             (count == 0 ||
-             fwrite(reports, sizeof(ReportRecord), count, file) == count)) {
-            success = true;
+             fwrite(reports, sizeof(ReportRecord), count, file) == count);
+
+        if (success && fflush(file) != 0) {
+            success = false;
         }
 
-        fclose(file);
+        if (fclose(file) != 0) {
+            success = false;
+        }
+
+        if (success) {
+            if (rename(temporary_path, path) != 0) {
+                success = false;
+            }
+        }
+
+        if (!success) {
+            remove(temporary_path);
+        }
     }
 
     SDL_free(directory);
@@ -587,25 +609,54 @@ static void load_reports(void)
     SDL_free(directory);
 }
 
+static bool has_non_whitespace(const char *text)
+{
+    while (*text != '\0') {
+        if (!isspace((unsigned char)*text)) {
+            return true;
+        }
+
+        text++;
+    }
+
+    return false;
+}
+
 static bool submit_report(AppScreen *screen)
 {
     ReportRecord record;
+    ReportRecord oldest_record;
+    bool was_full = report_count >= MAX_REPORTS;
 
-    if (title[0] == '\0') {
+    if (!has_non_whitespace(title)) {
         snprintf(error_message, sizeof(error_message),
                  "Please enter a problem title.");
         return false;
     }
 
-    if (location[0] == '\0') {
+    if (!has_non_whitespace(location)) {
         snprintf(error_message, sizeof(error_message),
                  "Please enter a campus location.");
         return false;
     }
 
-    if (description[0] == '\0') {
+    if (!has_non_whitespace(description)) {
         snprintf(error_message, sizeof(error_message),
                  "Please describe the problem.");
+        return false;
+    }
+
+    if (category < 0 || category >=
+        (int)(sizeof(categories) / sizeof(categories[0]))) {
+        snprintf(error_message, sizeof(error_message),
+                 "Please select a valid category.");
+        return false;
+    }
+
+    if (severity < 0 || severity >=
+        (int)(sizeof(severities) / sizeof(severities[0]))) {
+        snprintf(error_message, sizeof(error_message),
+                 "Please select a valid severity.");
         return false;
     }
 
@@ -620,9 +671,12 @@ static bool submit_report(AppScreen *screen)
     record.status = 0;
     record.confirmations = 0;
 
-    if (report_count == MAX_REPORTS) {
+    if (was_full) {
+        oldest_record = reports[0];
+
         memmove(&reports[0], &reports[1],
                 (MAX_REPORTS - 1) * sizeof(ReportRecord));
+
         report_count--;
     }
 
@@ -630,6 +684,14 @@ static bool submit_report(AppScreen *screen)
 
     if (!save_reports()) {
         report_count--;
+
+        if (was_full) {
+            memmove(&reports[1], &reports[0],
+                    (MAX_REPORTS - 1) * sizeof(ReportRecord));
+
+            reports[0] = oldest_record;
+            report_count++;
+        }
 
         snprintf(error_message, sizeof(error_message),
                  "Could not save report on this device.");
