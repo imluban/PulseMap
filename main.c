@@ -1,5 +1,6 @@
 ﻿#include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
+#include <SDL3_ttf/SDL_ttf.h>
 #include <stdio.h>
 #include <string.h>
 #include <stdbool.h>
@@ -14,10 +15,10 @@
 #define RED_B 52
 #define MAX_REPORTS 100
 #define REPORT_FILE_NAME "reports.dat"
-
 #define BG_R 248
 #define BG_G 246
 #define BG_B 247
+#define TEXT_CACHE_SIZE 384
 
 typedef enum {
     SCREEN_DASHBOARD,
@@ -63,6 +64,15 @@ typedef enum {
     FIELD_SEARCH
 } ActiveField;
 
+typedef struct {
+    char text[512];
+    Uint8 r, g, b;
+    int font_size;
+    SDL_Texture *texture;
+    int width, height;
+    uint32_t last_used;
+} TextCacheEntry;
+
 static ReportRecord reports[MAX_REPORTS];
 static size_t report_count = 0;
 
@@ -83,6 +93,247 @@ static const char *severities[] = {
 static int category = 0;
 static int severity = 1;
 static float ui_scale = 1.0f;
+
+static TTF_Font *font = NULL;
+static TextCacheEntry text_cache[TEXT_CACHE_SIZE];
+static uint32_t text_cache_clock = 0;
+
+/* =========================================================
+   ROBOTO TEXT ENGINE
+   ========================================================= */
+
+static void clear_text_cache(void)
+{
+    for (int i = 0; i < TEXT_CACHE_SIZE; i++) {
+        if (text_cache[i].texture) {
+            SDL_DestroyTexture(text_cache[i].texture);
+            text_cache[i].texture = NULL;
+        }
+
+        text_cache[i].text[0] = '\0';
+        text_cache[i].last_used = 0;
+    }
+}
+
+static void shutdown_text_engine(void)
+{
+    clear_text_cache();
+
+    if (font) {
+        TTF_CloseFont(font);
+        font = NULL;
+    }
+
+    TTF_Quit();
+}
+
+static bool initialize_text_engine(void)
+{
+    if (!TTF_Init()) {
+        SDL_Log("SDL_ttf initialization failed: %s", SDL_GetError());
+        return false;
+    }
+
+    /*
+       SDL Android resolves packaged assets from the assets directory.
+       Font location inside APK: assets/fonts/Roboto.ttf
+    */
+
+    font = TTF_OpenFont("fonts/Roboto.ttf", 14.0f);
+
+    if (!font) {
+        SDL_Log("Roboto font could not be opened: %s", SDL_GetError());
+        TTF_Quit();
+        return false;
+    }
+
+    TTF_SetFontHinting(font, TTF_HINTING_NORMAL);
+
+    SDL_Log("Roboto typography initialized successfully.");
+    return true;
+}
+
+static TextCacheEntry *get_text_texture(
+    SDL_Renderer *renderer,
+    const char *text,
+    Uint8 red,
+    Uint8 green,
+    Uint8 blue,
+    int font_size)
+{
+    if (!font || !text || !text[0]) return NULL;
+
+    if (font_size < 9) font_size = 9;
+    if (font_size > 14) font_size = 14;
+
+    for (int i = 0; i < TEXT_CACHE_SIZE; i++) {
+        TextCacheEntry *entry = &text_cache[i];
+
+        if (entry->texture &&
+            entry->font_size == font_size &&
+            entry->r == red &&
+            entry->g == green &&
+            entry->b == blue &&
+            strcmp(entry->text, text) == 0) {
+
+            entry->last_used = ++text_cache_clock;
+            return entry;
+        }
+    }
+
+    int target = 0;
+    uint32_t oldest = UINT32_MAX;
+
+    for (int i = 0; i < TEXT_CACHE_SIZE; i++) {
+        if (!text_cache[i].texture) {
+            target = i;
+            oldest = 0;
+            break;
+        }
+
+        if (text_cache[i].last_used < oldest) {
+            oldest = text_cache[i].last_used;
+            target = i;
+        }
+    }
+
+    TextCacheEntry *entry = &text_cache[target];
+
+    if (entry->texture) {
+        SDL_DestroyTexture(entry->texture);
+        entry->texture = NULL;
+    }
+
+    TTF_SetFontSize(font, (float)font_size);
+
+    SDL_Color color = {red, green, blue, 255};
+
+    SDL_Surface *surface = TTF_RenderText_Blended(
+        font, text, 0, color
+    );
+
+    if (!surface) return NULL;
+
+    SDL_Texture *texture =
+        SDL_CreateTextureFromSurface(renderer, surface);
+
+    if (!texture) {
+        SDL_DestroySurface(surface);
+        return NULL;
+    }
+
+    entry->texture = texture;
+    entry->width = surface->w;
+    entry->height = surface->h;
+    entry->font_size = font_size;
+    entry->r = red;
+    entry->g = green;
+    entry->b = blue;
+    entry->last_used = ++text_cache_clock;
+
+    snprintf(entry->text, sizeof(entry->text), "%s", text);
+
+    SDL_DestroySurface(surface);
+
+    return entry;
+}
+
+static void draw_text(SDL_Renderer *renderer,
+                      float sx, float sy,
+                      float x, float y,
+                      const char *text,
+                      Uint8 red, Uint8 green, Uint8 blue)
+{
+    if (!text || !text[0]) return;
+
+    if (!font) return;
+
+    char fitted[512];
+
+    snprintf(fitted, sizeof(fitted), "%s", text);
+
+    float max_width = SCREEN_W - x - 14;
+
+    if (max_width < 5) return;
+
+    int chosen_size = 14;
+    int measured_width = 0;
+    int measured_height = 0;
+
+    TTF_SetFontSize(font, 14.0f);
+
+    if (!TTF_GetStringSize(font, fitted, 0,
+                           &measured_width, &measured_height))
+        return;
+
+    for (int size = 14; size >= 9; size--) {
+        TTF_SetFontSize(font, (float)size);
+
+        if (TTF_GetStringSize(font, fitted, 0,
+                              &measured_width, &measured_height) &&
+            measured_width <= max_width) {
+            chosen_size = size;
+            break;
+        }
+
+        chosen_size = size;
+    }
+
+    /*
+       If a string is still too long, shorten it safely at a UTF-8
+       boundary and add an ellipsis.
+    */
+
+    TTF_SetFontSize(font, (float)chosen_size);
+
+    if (TTF_GetStringSize(font, fitted, 0,
+                          &measured_width, &measured_height) &&
+        measured_width > max_width) {
+
+        size_t length = strlen(fitted);
+
+        while (length > 0) {
+            if (length >= 3 &&
+                ((unsigned char)fitted[length - 1] & 0xC0) == 0x80) {
+                length--;
+                continue;
+            }
+
+            fitted[length] = '\0';
+
+            if (length + 3 < sizeof(fitted)) {
+                fitted[length] = '.';
+                fitted[length + 1] = '.';
+                fitted[length + 2] = '.';
+                fitted[length + 3] = '\0';
+            }
+
+            if (!TTF_GetStringSize(font, fitted, 0,
+                                   &measured_width, &measured_height))
+                break;
+
+            if (measured_width <= max_width) break;
+
+            fitted[length] = '\0';
+            length--;
+        }
+    }
+
+    TextCacheEntry *entry = get_text_texture(
+        renderer, fitted, red, green, blue, chosen_size
+    );
+
+    if (!entry || !entry->texture) return;
+
+    SDL_FRect destination = {
+        x * sx,
+        y * sy,
+        entry->width * sx,
+        entry->height * sy
+    };
+
+    SDL_RenderTexture(renderer, entry->texture, NULL, &destination);
+}
 
 /* =========================================================
    DRAWING HELPERS
@@ -148,110 +399,6 @@ static void line(SDL_Renderer *r, float sx, float sy,
     rect(r, sx, sy, x, y, w, 1, red, green, blue);
 }
 
-static void draw_text(SDL_Renderer *renderer,
-                      float sx, float sy,
-                      float x, float y,
-                      const char *text,
-                      Uint8 red, Uint8 green, Uint8 blue)
-{
-    static const unsigned char font[36][7] = {
-        {14,17,17,31,17,17,17},
-        {30,17,17,30,17,17,30},
-        {14,17,16,16,16,17,14},
-        {30,17,17,17,17,17,30},
-        {31,16,16,30,16,16,31},
-        {31,16,16,30,16,16,16},
-        {14,17,16,23,17,17,15},
-        {17,17,17,31,17,17,17},
-        {14,4,4,4,4,4,14},
-        {7,2,2,2,18,18,12},
-        {17,18,20,24,20,18,17},
-        {16,16,16,16,16,16,31},
-        {17,27,21,21,17,17,17},
-        {17,25,21,19,17,17,17},
-        {14,17,17,17,17,17,14},
-        {30,17,17,30,16,16,16},
-        {14,17,17,17,21,18,13},
-        {30,17,17,30,20,18,17},
-        {15,16,16,14,1,1,30},
-        {31,4,4,4,4,4,4},
-        {17,17,17,17,17,17,14},
-        {17,17,17,17,17,10,4},
-        {17,17,17,21,21,21,10},
-        {17,17,10,4,10,17,17},
-        {17,17,10,4,4,4,4},
-        {31,1,2,4,8,16,31},
-        {14,17,19,21,25,17,14},
-        {4,12,4,4,4,4,14},
-        {14,17,1,2,4,8,31},
-        {30,1,1,14,1,1,30},
-        {2,6,10,18,31,2,2},
-        {31,16,16,30,1,1,30},
-        {14,16,16,30,17,17,14},
-        {31,1,2,4,8,8,8},
-        {14,17,17,14,17,17,14},
-        {14,17,17,15,1,1,14}
-    };
-
-    if (!text) return;
-
-    float scale = 2.0f * ui_scale;
-    float cursor = x * sx;
-    float top = y * sy;
-    size_t length = strlen(text);
-
-    float max_width = (SCREEN_W - x - 14) * sx;
-
-    if (length > 0 && length * 6.0f * scale > max_width)
-        scale = max_width / (length * 6.0f);
-
-    if (scale < 1.0f) scale = 1.0f;
-
-    set_color(renderer, red, green, blue);
-
-    for (size_t i = 0; i < length; i++) {
-        unsigned char c = (unsigned char)text[i];
-        unsigned char upper = (unsigned char)toupper(c);
-        const unsigned char *glyph = NULL;
-
-        if (upper >= 'A' && upper <= 'Z')
-            glyph = font[upper - 'A'];
-        else if (upper >= '0' && upper <= '9')
-            glyph = font[26 + upper - '0'];
-
-        if (glyph) {
-            for (int row = 0; row < 7; row++) {
-                for (int col = 0; col < 5; col++) {
-                    if (glyph[row] & (1 << (4 - col))) {
-                        SDL_FRect pixel = {
-                            cursor + col * scale,
-                            top + row * scale,
-                            scale,
-                            scale
-                        };
-                        SDL_RenderFillRect(renderer, &pixel);
-                    }
-                }
-            }
-        } else if (c != ' ') {
-            int px = 2, py = 6;
-            if (c == '-') py = 3;
-            if (c == ':') py = 2;
-            if (c == '/') { px = 3; py = 3; }
-
-            SDL_FRect pixel = {
-                cursor + px * scale,
-                top + py * scale,
-                scale,
-                scale
-            };
-            SDL_RenderFillRect(renderer, &pixel);
-        }
-
-        cursor += 6 * scale;
-    }
-}
-
 static void label(SDL_Renderer *r, float sx, float sy,
                   float x, float y, const char *text,
                   Uint8 red, Uint8 green, Uint8 blue)
@@ -294,7 +441,7 @@ static void chip(SDL_Renderer *r, float sx, float sy,
             selected ? RED_G : 255,
             selected ? RED_B : 255);
 
-    label(r, sx, sy, x + 10, y + 11, text,
+    label(r, sx, sy, x + 10, y + 10, text,
           selected ? 255 : 100,
           selected ? 255 : 85,
           selected ? 255 : 92);
@@ -329,9 +476,9 @@ static void field(SDL_Renderer *r, float sx, float sy,
             active ? 248 : 245);
 
     if (value[0])
-        label(r, sx, sy, 34, y + 22, value, 55, 43, 48);
+        label(r, sx, sy, 34, y + 18, value, 55, 43, 48);
     else
-        label(r, sx, sy, 34, y + 22, "TAP TO TYPE", 155, 140, 147);
+        label(r, sx, sy, 34, y + 18, "TAP TO TYPE", 155, 140, 147);
 
     if (active)
         rounded(r, sx, sy, 20, y, 3, h, 2,
@@ -342,7 +489,7 @@ static void done_button(SDL_Renderer *r, float sx, float sy)
 {
     rounded(r, sx, sy, 325, 35, 75, 45, 10,
             255, 255, 255);
-    label(r, sx, sy, 341, 52, "DONE", RED_R, RED_G, RED_B);
+    label(r, sx, sy, 341, 50, "DONE", RED_R, RED_G, RED_B);
 }
 
 static void bottom_nav(SDL_Renderer *r, float sx, float sy,
@@ -365,7 +512,7 @@ static void bottom_nav(SDL_Renderer *r, float sx, float sy,
                     RED_R, RED_G, RED_B);
         }
 
-        label(r, sx, sy, x + (i == 1 ? 28 : 42), 854, names[i],
+        label(r, sx, sy, x + (i == 1 ? 28 : 42), 850, names[i],
               i == active ? RED_R : 125,
               i == active ? RED_G : 115,
               i == active ? RED_B : 120);
@@ -451,7 +598,7 @@ static void activate_field(SDL_Window *window, ActiveField *active,
 }
 
 /* =========================================================
-   REPORT STORAGE - COMPATIBLE WITH OLD FILE FORMATS
+   REPORT STORAGE - OLD FORMAT COMPATIBILITY PRESERVED
    ========================================================= */
 
 static void clear_report(void)
@@ -799,7 +946,7 @@ static void status_color(int status,
 }
 
 /* =========================================================
-   DASHBOARD - COMMUNITY HOME FEED
+   DASHBOARD
    ========================================================= */
 
 static void draw_dashboard(SDL_Renderer *r, float sx, float sy)
@@ -807,7 +954,6 @@ static void draw_dashboard(SDL_Renderer *r, float sx, float sy)
     char number[64];
     page_background(r, sx, sy);
 
-    /* Brand header */
     rect(r, sx, sy, 0, 0, 420, 210, RED_R, RED_G, RED_B);
     rect(r, sx, sy, 0, 0, 6, 210, 190, 91, 116);
 
@@ -822,13 +968,11 @@ static void draw_dashboard(SDL_Renderer *r, float sx, float sy)
     label(r, sx, sy, 25, 158, "LET'S MAKE CAMPUS BETTER TOGETHER.",
           239, 211, 220);
 
-    /* Welcome section */
     label(r, sx, sy, 22, 229, "WHAT'S HAPPENING ON CAMPUS?",
           55, 42, 48);
     label(r, sx, sy, 22, 259, "YOUR COMMUNITY, YOUR IMPACT.",
           135, 117, 123);
 
-    /* Community statistics */
     shadow_card(r, sx, sy, 16, 292, 388, 112, 15);
 
     const char *captions[] = {"NEW", "IN REVIEW", "RESOLVED"};
@@ -855,7 +999,6 @@ static void draw_dashboard(SDL_Renderer *r, float sx, float sy)
                  237, 230, 233);
     }
 
-    /* Main action card */
     rounded(r, sx, sy, 16, 421, 388, 116, 17,
             RED_R, RED_G, RED_B);
 
@@ -870,7 +1013,6 @@ static void draw_dashboard(SDL_Renderer *r, float sx, float sy)
     label(r, sx, sy, 35, 507, "YOUR VOICE CAN MAKE A DIFFERENCE.",
           245, 220, 228);
 
-    /* Campus pulse */
     shadow_card(r, sx, sy, 16, 552, 388, 89, 14);
 
     label(r, sx, sy, 32, 568, "CAMPUS PULSE",
@@ -886,7 +1028,6 @@ static void draw_dashboard(SDL_Renderer *r, float sx, float sy)
 
     label(r, sx, sy, 245, 602, number, 38, 135, 83);
 
-    /* Explore card */
     shadow_card(r, sx, sy, 16, 656, 388, 88, 14);
 
     label(r, sx, sy, 32, 675, "EXPLORE THE COMMUNITY",
@@ -894,11 +1035,10 @@ static void draw_dashboard(SDL_Renderer *r, float sx, float sy)
     label(r, sx, sy, 32, 709, "SEE ISSUES REPORTED BY STUDENTS",
           115, 100, 108);
 
-    /* Admin access */
     rounded(r, sx, sy, 16, 765, 388, 38, 10,
             242, 232, 235);
 
-    label(r, sx, sy, 35, 780, "ADMIN DASHBOARD",
+    label(r, sx, sy, 35, 778, "ADMIN DASHBOARD",
           RED_R, RED_G, RED_B);
 }
 
@@ -966,9 +1106,9 @@ static void draw_report_screen(SDL_Renderer *r, float sx, float sy,
     rounded(r, sx, sy, 20, 620, 380, 55, 12,
             249, 245, 247);
 
-    label(r, sx, sy, 35, 642, categories[category],
+    label(r, sx, sy, 35, 640, categories[category],
           RED_R, RED_G, RED_B);
-    label(r, sx, sy, 365, 642, "V", 145, 120, 130);
+    label(r, sx, sy, 365, 640, "V", 145, 120, 130);
 
     label(r, sx, sy, 25, 678, "URGENCY",
           105, 90, 97);
@@ -979,8 +1119,8 @@ static void draw_report_screen(SDL_Renderer *r, float sx, float sy,
     Uint8 cr, cg, cb;
     severity_color(severity, &cr, &cg, &cb);
 
-    label(r, sx, sy, 35, 722, severities[severity], cr, cg, cb);
-    label(r, sx, sy, 365, 722, "V", 145, 120, 130);
+    label(r, sx, sy, 35, 720, severities[severity], cr, cg, cb);
+    label(r, sx, sy, 365, 720, "V", 145, 120, 130);
 
     if (error_message[0])
         label(r, sx, sy, 25, 775, error_message, 190, 35, 45);
@@ -988,7 +1128,7 @@ static void draw_report_screen(SDL_Renderer *r, float sx, float sy,
     rounded(r, sx, sy, 20, 790, 380, 75, 14,
             RED_R, RED_G, RED_B);
 
-    label(r, sx, sy, 140, 822, "SHARE REPORT",
+    label(r, sx, sy, 140, 818, "SHARE REPORT",
           255, 255, 255);
 }
 
@@ -1022,7 +1162,7 @@ static void draw_incidents(SDL_Renderer *r, float sx, float sy,
             active == FIELD_SEARCH ? 255 : 239,
             active == FIELD_SEARCH ? 255 : 241);
 
-    label(r, sx, sy, 30, 309,
+    label(r, sx, sy, 30, 307,
           search_query[0] ? search_query : "SEARCH COMMUNITY POSTS",
           search_query[0] ? 60 : 145,
           search_query[0] ? 45 : 135,
@@ -1046,7 +1186,7 @@ static void draw_incidents(SDL_Renderer *r, float sx, float sy,
     snprintf(summary, sizeof(summary), "%u POSTS IN YOUR COMMUNITY",
              (unsigned)count);
 
-    label(r, sx, sy, 22, 342, summary,
+    label(r, sx, sy, 22, 340, summary,
           RED_R, RED_G, RED_B);
 
     if (!count) {
@@ -1095,10 +1235,10 @@ static void draw_incidents(SDL_Renderer *r, float sx, float sy,
 
         rounded(r, sx, sy, 18, y, 5, 108, 2, cr, cg, cb);
 
-        label(r, sx, sy, 34, y + 13,
+        label(r, sx, sy, 34, y + 10,
               item->title, 65, 30, 42);
 
-        label(r, sx, sy, 34, y + 39,
+        label(r, sx, sy, 34, y + 34,
               meta, cr, cg, cb);
 
         rounded(r, sx, sy, 270, y + 34, 116, 23, 7,
@@ -1106,15 +1246,15 @@ static void draw_incidents(SDL_Renderer *r, float sx, float sy,
                 item->status == 2 ? 245 : 239,
                 item->status == 2 ? 237 : 242);
 
-        label(r, sx, sy, 278, y + 42,
+        label(r, sx, sy, 278, y + 40,
               status_name(item->status), sr, sg, sb);
 
         line(r, sx, sy, 34, y + 68, 350, 237, 229, 232);
 
-        label(r, sx, sy, 34, y + 80,
+        label(r, sx, sy, 34, y + 76,
               detail, 100, 90, 95);
 
-        label(r, sx, sy, 300, y + 80,
+        label(r, sx, sy, 300, y + 76,
               confirmation, RED_R, RED_G, RED_B);
     }
 }
@@ -1126,7 +1266,6 @@ static void draw_incidents(SDL_Renderer *r, float sx, float sy,
 static void draw_detail(SDL_Renderer *r, float sx, float sy,
                         size_t selected)
 {
-    char line_text[64];
     char confirmation[64];
 
     if (selected >= report_count) return;
@@ -1153,7 +1292,7 @@ static void draw_detail(SDL_Renderer *r, float sx, float sy,
     label(r, sx, sy, 44, 322, "CATEGORY",
           135, 112, 119);
 
-    label(r, sx, sy, 44, 357,
+    label(r, sx, sy, 44, 355,
           item->category >= 0 && item->category < 5
               ? categories[item->category] : "Other",
           65, 45, 50);
@@ -1167,7 +1306,7 @@ static void draw_detail(SDL_Renderer *r, float sx, float sy,
     Uint8 cr, cg, cb;
     severity_color(item->severity, &cr, &cg, &cb);
 
-    label(r, sx, sy, 225, 357,
+    label(r, sx, sy, 225, 355,
           item->severity >= 0 && item->severity < 4
               ? severities[item->severity] : "Medium",
           cr, cg, cb);
@@ -1175,7 +1314,7 @@ static void draw_detail(SDL_Renderer *r, float sx, float sy,
     label(r, sx, sy, 34, 420, "CAMPUS LOCATION",
           135, 112, 119);
 
-    label(r, sx, sy, 34, 455, item->location,
+    label(r, sx, sy, 34, 453, item->location,
           65, 45, 50);
 
     line(r, sx, sy, 34, 490, 350, 237, 229, 232);
@@ -1183,22 +1322,69 @@ static void draw_detail(SDL_Renderer *r, float sx, float sy,
     label(r, sx, sy, 34, 520, "THE DETAILS",
           135, 112, 119);
 
+    /*
+       Word-aware wrapping. Never split a word or UTF-8 character
+       at an arbitrary byte position.
+    */
+
+    char wrapped[6][100] = {{0}};
+    const char *source = item->description;
+
+    int line_index = 0;
+    int line_length = 0;
+
+    while (*source && line_index < 5) {
+        while (*source == ' ' || *source == '\n' || *source == '\r')
+            source++;
+
+        if (!*source) break;
+
+        const char *word_start = source;
+        size_t word_length = 0;
+
+        while (source[word_length] &&
+               source[word_length] != ' ' &&
+               source[word_length] != '\n' &&
+               source[word_length] != '\r')
+            word_length++;
+
+        if (word_length >= sizeof(wrapped[0]))
+            word_length = sizeof(wrapped[0]) - 1;
+
+        if (line_length > 0 &&
+            line_length + 1 + (int)word_length >= 42) {
+            line_index++;
+            line_length = 0;
+
+            if (line_index >= 5) break;
+        }
+
+        if (line_length > 0) {
+            strcat(wrapped[line_index], " ");
+            line_length++;
+        }
+
+        size_t remaining = sizeof(wrapped[line_index]) -
+                           strlen(wrapped[line_index]) - 1;
+
+        size_t copy_length = word_length < remaining
+                           ? word_length : remaining;
+
+        strncat(wrapped[line_index], word_start, copy_length);
+        line_length += (int)copy_length;
+
+        source += word_length;
+    }
+
     for (int i = 0; i < 5; i++) {
-        size_t offset = (size_t)i * 38U;
-
-        if (offset >= strlen(item->description))
-            break;
-
-        snprintf(line_text, sizeof(line_text), "%.*s", 38,
-                 item->description + offset);
-
-        label(r, sx, sy, 34, 555 + i * 32,
-              line_text, 65, 45, 50);
+        if (wrapped[i][0])
+            label(r, sx, sy, 34, 552 + i * 27,
+                  wrapped[i], 65, 45, 50);
     }
 
     line(r, sx, sy, 30, 695, 354, 237, 229, 232);
 
-    label(r, sx, sy, 34, 710, "COMMUNITY STATUS",
+    label(r, sx, sy, 34, 708, "COMMUNITY STATUS",
           135, 112, 119);
 
     Uint8 sr, sg, sb;
@@ -1209,13 +1395,13 @@ static void draw_detail(SDL_Renderer *r, float sx, float sy,
             item->status == 2 ? 246 : 245,
             item->status == 2 ? 239 : 247);
 
-    label(r, sx, sy, 42, 744,
+    label(r, sx, sy, 42, 743,
           status_name(item->status), sr, sg, sb);
 
     rounded(r, sx, sy, 220, 720, 165, 48, 10,
             RED_R, RED_G, RED_B);
 
-    label(r, sx, sy, 260, 740, "UPDATE", 255, 255, 255);
+    label(r, sx, sy, 260, 737, "UPDATE", 255, 255, 255);
 
     snprintf(confirmation, sizeof(confirmation),
              "SAME ISSUE: %d  + CONFIRM", item->confirmations);
@@ -1223,7 +1409,7 @@ static void draw_detail(SDL_Renderer *r, float sx, float sy,
     rounded(r, sx, sy, 24, 775, 372, 32, 8,
             RED_R, RED_G, RED_B);
 
-    label(r, sx, sy, 45, 787,
+    label(r, sx, sy, 45, 783,
           confirmation, 255, 255, 255);
 }
 
@@ -1253,7 +1439,7 @@ static void draw_confirmation(SDL_Renderer *r, float sx, float sy)
     rounded(r, sx, sy, 40, 300, 42, 42, 21,
             232, 245, 237);
 
-    label(r, sx, sy, 52, 313, "1", 38, 135, 83);
+    label(r, sx, sy, 52, 310, "1", 38, 135, 83);
 
     label(r, sx, sy, 40, 360,
           "YOUR REPORT HAS BEEN RECEIVED.",
@@ -1308,7 +1494,7 @@ static void draw_admin(SDL_Renderer *r, float sx, float sy)
         status_color(i == 0 ? 0 : i - 1, &cr, &cg, &cb);
 
         label(r, sx, sy, x, 240, number, cr, cg, cb);
-        label(r, sx, sy, x, 275, captions[i], 90, 75, 80);
+        label(r, sx, sy, x, 273, captions[i], 90, 75, 80);
     }
 
     shadow_card(r, sx, sy, 16, 340, 388, 75, 13);
@@ -1318,10 +1504,10 @@ static void draw_admin(SDL_Renderer *r, float sx, float sy)
 
     snprintf(number, sizeof(number), "%d%%", resolution_rate());
 
-    label(r, sx, sy, 32, 385, number,
+    label(r, sx, sy, 32, 382, number,
           RED_R, RED_G, RED_B);
 
-    label(r, sx, sy, 105, 385,
+    label(r, sx, sy, 105, 382,
           "RESOLUTION RATE", 100, 90, 95);
 
     label(r, sx, sy, 22, 435,
@@ -1334,7 +1520,7 @@ static void draw_admin(SDL_Renderer *r, float sx, float sy)
         label(r, sx, sy, 38, 510,
               "NO REPORTS YET", RED_R, RED_G, RED_B);
 
-        label(r, sx, sy, 38, 550,
+        label(r, sx, sy, 38, 545,
               "New reports will appear here.",
               90, 80, 85);
     } else {
@@ -1349,7 +1535,7 @@ static void draw_admin(SDL_Renderer *r, float sx, float sy)
             rounded(r, sx, sy, 18, y, 4, 75, 2,
                     RED_R, RED_G, RED_B);
 
-            label(r, sx, sy, 32, y + 12,
+            label(r, sx, sy, 32, y + 10,
                   reports[index].title, 65, 30, 42);
 
             snprintf(status_line, sizeof(status_line),
@@ -1357,12 +1543,12 @@ static void draw_admin(SDL_Renderer *r, float sx, float sy)
                      status_name(reports[index].status),
                      reports[index].location);
 
-            label(r, sx, sy, 32, y + 45,
+            label(r, sx, sy, 32, y + 42,
                   status_line, 100, 85, 90);
         }
     }
 
-    label(r, sx, sy, 24, 805,
+    label(r, sx, sy, 24, 802,
           "PULSEMAP LOCAL ADMIN", 130, 110, 115);
 }
 
@@ -1402,12 +1588,19 @@ int main(int argc, char *argv[])
         return 1;
     }
 
+    if (!initialize_text_engine()) {
+        SDL_Log("Roboto initialization failed. Check APK assets/fonts/Roboto.ttf");
+        SDL_Quit();
+        return 1;
+    }
+
     load_reports();
 
     if (!SDL_CreateWindowAndRenderer(
             "PulseMap", SCREEN_W, SCREEN_H,
             SDL_WINDOW_FULLSCREEN, &window, &renderer)) {
         SDL_Log("Window creation failed: %s", SDL_GetError());
+        shutdown_text_engine();
         SDL_Quit();
         return 1;
     }
@@ -1590,11 +1783,11 @@ int main(int argc, char *argv[])
                 }
 
                 if (keyboard_visible) {
-                    if (ty >= 155 && ty <= 245)
+                    if (ty >= 250 && ty <= 325)
                         activate_field(window, &active, FIELD_TITLE);
-                    else if (ty >= 250 && ty <= 345)
+                    else if (ty >= 350 && ty <= 425)
                         activate_field(window, &active, FIELD_LOCATION);
-                    else if (ty >= 350 && ty <= 485)
+                    else if (ty >= 450 && ty <= 510)
                         activate_field(window, &active, FIELD_DESCRIPTION);
                 } else {
                     if (ty >= 250 && ty <= 325)
@@ -1805,6 +1998,9 @@ int main(int argc, char *argv[])
     SDL_StopTextInput(window);
     SDL_DestroyRenderer(renderer);
     SDL_DestroyWindow(window);
+
+    shutdown_text_engine();
+
     SDL_Quit();
 
     return 0;

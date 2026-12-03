@@ -62,7 +62,8 @@ D:\Development\Projects\PulseMap\android-build\com.eastdelta.pulsemap\app\build\
   D:/Development/Projects/PulseMap/android-build/com.eastdelta.pulsemap/app/jni/SDL/include/SDL3/SDL_version.h \
   D:/Development/Projects/PulseMap/android-build/com.eastdelta.pulsemap/app/jni/SDL/include/SDL3/SDL_oldnames.h \
   D:/Development/Projects/PulseMap/android-build/com.eastdelta.pulsemap/app/jni/SDL/include/SDL3/SDL_main.h \
-  D:/Development/Projects/PulseMap/android-build/com.eastdelta.pulsemap/app/jni/SDL/include/SDL3/SDL_main_impl.h
+  D:/Development/Projects/PulseMap/android-build/com.eastdelta.pulsemap/app/jni/SDL/include/SDL3/SDL_main_impl.h \
+  D:/Development/Projects/PulseMap/android-build/com.eastdelta.pulsemap/app/jni/src/../SDL_ttf/include/SDL3_ttf/SDL_ttf.h
 D:/Development/Projects/PulseMap/android-build/com.eastdelta.pulsemap/app/jni/SDL/include/SDL3/SDL.h:
 D:/Development/Projects/PulseMap/android-build/com.eastdelta.pulsemap/app/jni/SDL/include/SDL3/SDL_stdinc.h:
 D:/Development/Projects/PulseMap/android-build/com.eastdelta.pulsemap/app/jni/SDL/include/SDL3/SDL_platform_defines.h:
@@ -126,3 +127,4 @@ D:/Development/Projects/PulseMap/android-build/com.eastdelta.pulsemap/app/jni/SD
 D:/Development/Projects/PulseMap/android-build/com.eastdelta.pulsemap/app/jni/SDL/include/SDL3/SDL_oldnames.h:
 D:/Development/Projects/PulseMap/android-build/com.eastdelta.pulsemap/app/jni/SDL/include/SDL3/SDL_main.h:
 D:/Development/Projects/PulseMap/android-build/com.eastdelta.pulsemap/app/jni/SDL/include/SDL3/SDL_main_impl.h:
+D:/Development/Projects/PulseMap/android-build/com.eastdelta.pulsemap/app/jni/src/../SDL_ttf/include/SDL3_ttf/SDL_ttf.h:
