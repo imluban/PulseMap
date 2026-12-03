@@ -1,4 +1,4 @@
-LOCAL_PATH := $(call my-dir)
+﻿LOCAL_PATH := $(call my-dir)
 
 include $(CLEAR_VARS)
 
@@ -12,8 +12,9 @@ SDL_PATH := ../SDL  # SDL
 
 LOCAL_C_INCLUDES := $(LOCAL_PATH)/$(SDL_PATH)/include  # SDL
 
-LOCAL_SHARED_LIBRARIES := SDL3
+LOCAL_SHARED_LIBRARIES := SDL3 SDL3_ttf
 
 LOCAL_LDLIBS := -lGLESv1_CM -lGLESv2 -lOpenSLES -llog -landroid  # SDL
 
 include $(BUILD_SHARED_LIBRARY)
+
