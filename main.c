@@ -516,6 +516,31 @@ static void header(SDL_Renderer *r, float sx, float sy,
     line(r, sx, sy, 20, 154, 380, 230, 222, 212);
 }
 
+static void draw_text_cursor(SDL_Renderer *r, float sx, float sy,
+                             float x, float y, const char *value)
+{
+    if (!font || !value || ((SDL_GetTicks() / 500) % 2) != 0) return;
+
+    float scale = ui_scale;
+    if (scale < 1.0f) scale = 1.0f;
+    TTF_SetFontSize(font, 14.0f * scale);
+
+    int text_w = 0, text_h = 0;
+    if (!TTF_GetStringSize(font, value, 0, &text_w, &text_h)) return;
+
+    float cursor_x = x + (float)text_w / scale + 2.0f;
+    if (cursor_x > 393.0f) cursor_x = 393.0f;
+
+    SDL_FRect caret = {
+        cursor_x * sx,
+        map_y(y + 1.0f) * sy,
+        2.0f * sx,
+        20.0f * sy * SAFE_Y_SCALE
+    };
+    color(r, RED_R, RED_G, RED_B);
+    SDL_RenderFillRect(r, &caret);
+}
+
 static void field(SDL_Renderer *r, float sx, float sy,
                   float y, float h, const char *heading,
                   const char *value, bool active)
@@ -535,9 +560,11 @@ static void field(SDL_Renderer *r, float sx, float sy,
           value[0] ? INK_R : 164,
           value[0] ? INK_G : 153,
           value[0] ? INK_B : 155);
-    if (active)
+    if (active) {
         rounded(r, sx, sy, 20, y, 3, h, 2,
                 RED_R, RED_G, RED_B);
+        draw_text_cursor(r, sx, sy, 35, y + 13, value);
+    }
 }
 
 static void done_button(SDL_Renderer *r, float sx, float sy)
@@ -694,6 +721,7 @@ static void add_reaction(size_t index, int reaction)
 {
     if (index >= report_count || (reaction != 1 && reaction != -1)) return;
     SocialRecord old = social[index];
+    int old_confirmations = reports[index].confirmations;
     if (social[index].reaction == reaction) {
         if (reaction == 1 && social[index].likes > 0) social[index].likes--;
         if (reaction == -1 && social[index].dislikes > 0) social[index].dislikes--;
@@ -705,7 +733,23 @@ static void add_reaction(size_t index, int reaction)
         else social[index].dislikes++;
         social[index].reaction = reaction;
     }
-    if (!save_social()) social[index] = old;
+
+    /* A Like confirms that the issue is real. Dislike does not.
+       Removing or changing a Like removes that user's confirmation. */
+    if (old.reaction != 1 && social[index].reaction == 1) {
+        if (reports[index].confirmations < 999999)
+            reports[index].confirmations++;
+    } else if (old.reaction == 1 && social[index].reaction != 1) {
+        if (reports[index].confirmations > 0)
+            reports[index].confirmations--;
+    }
+
+    if (!save_social() || !save_reports()) {
+        social[index] = old;
+        reports[index].confirmations = old_confirmations;
+        save_social();
+        save_reports();
+    }
 }
 
 static bool add_comment(size_t index)
@@ -1408,6 +1452,8 @@ static void draw_incidents(SDL_Renderer *r, float sx, float sy,
           search_query[0] ? INK_R : MUTED_R,
           search_query[0] ? INK_G : MUTED_G,
           search_query[0] ? INK_B : MUTED_B);
+    if (active == FIELD_SEARCH)
+        draw_text_cursor(r, sx, sy, 30, 307, search_query);
     snprintf(summary, sizeof(summary), "%u POSTS  ·  COMMUNITY PULSE", (unsigned)count);
     label(r, sx, sy, 22, 340, summary, RED_R, RED_G, RED_B);
 
@@ -1504,27 +1550,27 @@ static void draw_comments(SDL_Renderer *r, float sx, float sy,
     snprintf(count_line, sizeof(count_line), "%d COMMENTS", social[selected].comment_count);
     label(r, sx, sy, 34, 258, count_line, RED_R, RED_G, RED_B);
 
-    float list_bottom = keyboard ? 470.0f : 660.0f;
-    SDL_Rect clip = {(int)floorf(18.0f*sx), (int)floorf(map_y(310)*sy),
-                     (int)ceilf(384.0f*sx), (int)ceilf(map_h(list_bottom - 310.0f)*sy)};
-    SDL_SetRenderClipRect(r, &clip);
-    int total = social[selected].comment_count;
-    int first = 0;
-    if (keyboard && total > 2) first = total - 2;
-    if (!total) {
-        card(r, sx, sy, 18, 330, 384, 100);
-        label(r, sx, sy, 36, 365, "No comments yet. Start the conversation.", MUTED_R, MUTED_G, MUTED_B);
-    } else {
-        for (int i = first; i < total; i++) {
-            float y = 320 + (i - first) * 58.0f;
-            card(r, sx, sy, 18, y, 384, 50);
-            label(r, sx, sy, 32, y + 17, social[selected].comments[i], INK_R, INK_G, INK_B);
+    if (!keyboard) {
+        SDL_Rect clip = {(int)floorf(18.0f*sx), (int)floorf(map_y(310)*sy),
+                         (int)ceilf(384.0f*sx), (int)ceilf(map_h(350.0f)*sy)};
+        SDL_SetRenderClipRect(r, &clip);
+        int total = social[selected].comment_count;
+        if (!total) {
+            card(r, sx, sy, 18, 330, 384, 100);
+            label(r, sx, sy, 36, 365, "No comments yet. Start the conversation.", MUTED_R, MUTED_G, MUTED_B);
+        } else {
+            for (int i = 0; i < total; i++) {
+                float y = 320 + i * 58.0f;
+                card(r, sx, sy, 18, y, 384, 50);
+                label(r, sx, sy, 32, y + 17, social[selected].comments[i], INK_R, INK_G, INK_B);
+            }
         }
+        SDL_SetRenderClipRect(r, NULL);
     }
-    SDL_SetRenderClipRect(r, NULL);
 
-    float input_y = keyboard ? 500.0f : 710.0f;
-    float button_y = keyboard ? 570.0f : 780.0f;
+    /* Keep the composer in the clear area above the Android keyboard. */
+    float input_y = keyboard ? 315.0f : 710.0f;
+    float button_y = keyboard ? 385.0f : 780.0f;
     label(r, sx, sy, 24, input_y - 30, "ADD A COMMENT", RED_R, RED_G, RED_B);
     rounded(r, sx, sy, 18, input_y, 384, 58, 14,
             active == FIELD_COMMENT ? 255 : 250,
@@ -1535,6 +1581,8 @@ static void draw_comments(SDL_Renderer *r, float sx, float sy,
           comment_draft[0] ? INK_R : MUTED_R,
           comment_draft[0] ? INK_G : MUTED_G,
           comment_draft[0] ? INK_B : MUTED_B);
+    if (active == FIELD_COMMENT)
+        draw_text_cursor(r, sx, sy, 32, input_y + 19, comment_draft);
     button(r, sx, sy, 18, button_y, 384, 48, "POST COMMENT", true);
 }
 
@@ -2320,9 +2368,9 @@ int main(int argc, char *argv[])
                 } else if (ty >= 35 && ty <= 115 && tx >= 15 && tx <= 180) {
                     stop_text_input(window, &active);
                     screen = SCREEN_INCIDENTS;
-                } else if (ty >= (keyboard_visible ? 490 : 700) && ty <= (keyboard_visible ? 565 : 775) && tx >= 18 && tx <= 402) {
+                } else if (ty >= (keyboard_visible ? 305 : 700) && ty <= (keyboard_visible ? 380 : 775) && tx >= 18 && tx <= 402) {
                     activate_field(window, &active, FIELD_COMMENT);
-                } else if (ty >= (keyboard_visible ? 570 : 780) && ty <= (keyboard_visible ? 635 : 840) && tx >= 18 && tx <= 402) {
+                } else if (ty >= (keyboard_visible ? 380 : 780) && ty <= (keyboard_visible ? 450 : 840) && tx >= 18 && tx <= 402) {
                     stop_text_input(window, &active);
                     if (add_comment(selected_report)) {
                         /* Keep the latest comment in view; feed stays underneath. */
@@ -2502,6 +2550,23 @@ int main(int argc, char *argv[])
         }
 
         keyboard_visible = SDL_ScreenKeyboardShown(window);
+
+        if (active != FIELD_NONE) {
+            int anchor_y = 220;
+            if (screen == SCREEN_COMMENTS) anchor_y = keyboard_visible ? 315 : 710;
+            else if (screen == SCREEN_INCIDENTS) anchor_y = 294;
+            else if (screen == SCREEN_REPORT) {
+                if (active == FIELD_TITLE) anchor_y = keyboard_visible ? 220 : 275;
+                else if (active == FIELD_LOCATION) anchor_y = keyboard_visible ? 310 : 375;
+                else if (active == FIELD_DESCRIPTION) anchor_y = keyboard_visible ? 400 : 475;
+            } else if (screen == SCREEN_PROFILE) {
+                if (active == FIELD_NAME) anchor_y = 210;
+                else if (active == FIELD_DEPARTMENT) anchor_y = 300;
+                else if (active == FIELD_BIO) anchor_y = 390;
+            }
+            SDL_Rect ime_area = {28, (int)map_y((float)anchor_y), 360, 48};
+            SDL_SetTextInputArea(window, &ime_area, 12);
+        }
 
         color(renderer, BG_R, BG_G, BG_B);
         SDL_RenderClear(renderer);
