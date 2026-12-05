@@ -13,6 +13,8 @@
 #define MAX_REPORTS 100
 #define REPORT_FILE "reports.dat"
 #define PROFILE_FILE "profile.dat"
+#define SOCIAL_FILE "social.dat"
+#define MAX_COMMENTS 6
 #define CACHE_SIZE 384
 
 #define RED_R 105
@@ -38,7 +40,8 @@ typedef enum {
     SCREEN_DETAIL,
     SCREEN_CONFIRMATION,
     SCREEN_ADMIN,
-    SCREEN_PROFILE
+    SCREEN_PROFILE,
+    SCREEN_COMMENTS
 } AppScreen;
 
 typedef enum {
@@ -49,7 +52,8 @@ typedef enum {
     FIELD_SEARCH,
     FIELD_NAME,
     FIELD_DEPARTMENT,
-    FIELD_BIO
+    FIELD_BIO,
+    FIELD_COMMENT
 } ActiveField;
 
 typedef struct {
@@ -80,6 +84,14 @@ typedef struct {
 } LegacyReportRecord;
 
 typedef struct {
+    int likes;
+    int dislikes;
+    int reaction; /* -1 = dislike, 0 = neutral, 1 = like */
+    int comment_count;
+    char comments[MAX_COMMENTS][160];
+} SocialRecord;
+
+typedef struct {
     char text[512];
     Uint8 r, g, b;
     int size;
@@ -90,6 +102,10 @@ typedef struct {
 
 static ReportRecord reports[MAX_REPORTS];
 static size_t report_count = 0;
+static SocialRecord social[MAX_REPORTS];
+static char comment_draft[160] = "";
+
+static bool has_non_whitespace(const char *value);
 
 static char title[96] = "";
 static char location[96] = "";
@@ -116,6 +132,15 @@ static float ui_scale = 1.0f;
 static TTF_Font *font = NULL;
 static TextCacheEntry cache[CACHE_SIZE];
 static uint32_t cache_clock = 0;
+
+/* Keep a consistent Android status-bar breathing area on every screen.
+   Existing UI coordinates are compressed gently into the safe content area. */
+#define SAFE_TOP 34.0f
+#define SAFE_BOTTOM 18.0f
+static const float SAFE_Y_SCALE = (900.0f - SAFE_TOP - SAFE_BOTTOM) / 900.0f;
+static float map_y(float y) { return SAFE_TOP + y * SAFE_Y_SCALE; }
+static float map_h(float h) { return h * SAFE_Y_SCALE; }
+static float unmap_y(float y) { return (y - SAFE_TOP) / SAFE_Y_SCALE; }
 
 /* =========================================================
    TEXT ENGINE
@@ -306,9 +331,9 @@ static void draw_text_sized(
 
     SDL_FRect dst = {
         x * sx,
-        y * sy,
+        map_y(y) * sy,
         e->width * sx / scale,
-        e->height * sy / scale
+        e->height * sy * SAFE_Y_SCALE / scale
     };
 
     SDL_RenderTexture(renderer, e->texture, NULL, &dst);
@@ -346,9 +371,9 @@ static void draw_text_centered(SDL_Renderer *renderer,
 
     SDL_FRect dst = {
         (center_x - entry->width / (2.0f * scale)) * sx,
-        (center_y - entry->height / (2.0f * scale)) * sy,
+        (map_y(center_y) - entry->height * SAFE_Y_SCALE / (2.0f * scale)) * sy,
         entry->width * sx / scale,
-        entry->height * sy / scale
+        entry->height * sy * SAFE_Y_SCALE / scale
     };
     SDL_RenderTexture(renderer, entry->texture, NULL, &dst);
 }
@@ -374,7 +399,7 @@ static void rect(SDL_Renderer *r, float sx, float sy,
                  float x, float y, float w, float h,
                  Uint8 red, Uint8 green, Uint8 blue)
 {
-    SDL_FRect f = {x * sx, y * sy, w * sx, h * sy};
+    SDL_FRect f = {x * sx, map_y(y) * sy, w * sx, map_h(h) * sy};
     color(r, red, green, blue);
     SDL_RenderFillRect(r, &f);
 }
@@ -387,7 +412,7 @@ static void rounded(SDL_Renderer *r, float sx, float sy,
     color(r, red, green, blue);
 
     if (radius < 1) {
-        SDL_FRect f = {x * sx, y * sy, w * sx, h * sy};
+        SDL_FRect f = {x * sx, map_y(y) * sy, w * sx, map_h(h) * sy};
         SDL_RenderFillRect(r, &f);
         return;
     }
@@ -408,9 +433,9 @@ static void rounded(SDL_Renderer *r, float sx, float sy,
 
         SDL_FRect f = {
             (x + inset) * sx,
-            (y + row) * sy,
+            (map_y(y) + row * SAFE_Y_SCALE) * sy,
             (w - inset * 2) * sx,
-            sy + 0.5f
+            sy * SAFE_Y_SCALE + 0.5f
         };
 
         SDL_RenderFillRect(r, &f);
@@ -440,7 +465,10 @@ static void line(SDL_Renderer *r, float sx, float sy,
 
 static void background(SDL_Renderer *r, float sx, float sy)
 {
-    rect(r, sx, sy, 0, 0, W, H, BG_R, BG_G, BG_B);
+    /* Paint the status-bar safe area too; content itself starts below it. */
+    SDL_FRect f = {0, 0, W * sx, H * sy};
+    color(r, BG_R, BG_G, BG_B);
+    SDL_RenderFillRect(r, &f);
 }
 
 static void card(SDL_Renderer *r, float sx, float sy,
@@ -614,6 +642,91 @@ static bool save_reports(void)
     return ok;
 }
 
+static bool save_social(void)
+{
+    char *dir = SDL_GetPrefPath("EastDelta", "PulseMap");
+    if (!dir) return false;
+    char path[1024], temp[1060];
+    snprintf(path, sizeof(path), "%s%s", dir, SOCIAL_FILE);
+    snprintf(temp, sizeof(temp), "%s.tmp", path);
+    FILE *f = fopen(temp, "wb");
+    bool ok = false;
+    if (f) {
+        uint32_t count = (uint32_t)report_count;
+        ok = fwrite(&count, sizeof(count), 1, f) == 1 &&
+             (count == 0 || fwrite(social, sizeof(SocialRecord), count, f) == count);
+        if (fclose(f) != 0) ok = false;
+        if (ok && rename(temp, path) != 0) ok = false;
+        if (!ok) remove(temp);
+    }
+    SDL_free(dir);
+    return ok;
+}
+
+static void load_social(void)
+{
+    memset(social, 0, sizeof(social));
+    char *dir = SDL_GetPrefPath("EastDelta", "PulseMap");
+    if (!dir) return;
+    char path[1024];
+    snprintf(path, sizeof(path), "%s%s", dir, SOCIAL_FILE);
+    FILE *f = fopen(path, "rb");
+    if (f) {
+        uint32_t count = 0;
+        if (fread(&count, sizeof(count), 1, f) == 1 && count <= MAX_REPORTS) {
+            size_t take = count < report_count ? count : report_count;
+            if (take) fread(social, sizeof(SocialRecord), take, f);
+            for (size_t i = 0; i < take; i++) {
+                if (social[i].likes < 0) social[i].likes = 0;
+                if (social[i].dislikes < 0) social[i].dislikes = 0;
+                if (social[i].reaction < -1 || social[i].reaction > 1) social[i].reaction = 0;
+                if (social[i].comment_count < 0) social[i].comment_count = 0;
+                if (social[i].comment_count > MAX_COMMENTS) social[i].comment_count = MAX_COMMENTS;
+                for (int j = 0; j < MAX_COMMENTS; j++) social[i].comments[j][159] = '\0';
+            }
+        }
+        fclose(f);
+    }
+    SDL_free(dir);
+}
+
+static void add_reaction(size_t index, int reaction)
+{
+    if (index >= report_count || (reaction != 1 && reaction != -1)) return;
+    SocialRecord old = social[index];
+    if (social[index].reaction == reaction) {
+        if (reaction == 1 && social[index].likes > 0) social[index].likes--;
+        if (reaction == -1 && social[index].dislikes > 0) social[index].dislikes--;
+        social[index].reaction = 0;
+    } else {
+        if (social[index].reaction == 1 && social[index].likes > 0) social[index].likes--;
+        if (social[index].reaction == -1 && social[index].dislikes > 0) social[index].dislikes--;
+        if (reaction == 1) social[index].likes++;
+        else social[index].dislikes++;
+        social[index].reaction = reaction;
+    }
+    if (!save_social()) social[index] = old;
+}
+
+static bool add_comment(size_t index)
+{
+    if (index >= report_count || !has_non_whitespace(comment_draft)) return false;
+    SocialRecord old = social[index];
+    if (social[index].comment_count >= MAX_COMMENTS) {
+        memmove(&social[index].comments[0], &social[index].comments[1],
+                (MAX_COMMENTS - 1) * sizeof(social[index].comments[0]));
+        social[index].comment_count = MAX_COMMENTS - 1;
+    }
+    snprintf(social[index].comments[social[index].comment_count], 160, "%s", comment_draft);
+    social[index].comment_count++;
+    if (!save_social()) {
+        social[index] = old;
+        return false;
+    }
+    comment_draft[0] = '\0';
+    return true;
+}
+
 static void load_reports(void)
 {
     char *dir = SDL_GetPrefPath("EastDelta", "PulseMap");
@@ -758,6 +871,7 @@ static char *active_buffer(ActiveField f)
         case FIELD_NAME: return profile_name;
         case FIELD_DEPARTMENT: return profile_department;
         case FIELD_BIO: return profile_bio;
+        case FIELD_COMMENT: return comment_draft;
         default: return NULL;
     }
 }
@@ -772,6 +886,7 @@ static size_t active_capacity(ActiveField f)
         case FIELD_NAME: return sizeof(profile_name);
         case FIELD_DEPARTMENT: return sizeof(profile_department);
         case FIELD_BIO: return sizeof(profile_bio);
+        case FIELD_COMMENT: return sizeof(comment_draft);
         default: return 0;
     }
 }
@@ -884,6 +999,12 @@ static bool handle_back(SDL_Window *window,
         return true;
     }
 
+    if (*screen == SCREEN_COMMENTS) {
+        *screen = SCREEN_INCIDENTS;
+        *keyboard = false;
+        return true;
+    }
+
     if (*screen != SCREEN_DASHBOARD) {
         *screen = SCREEN_DASHBOARD;
         *keyboard = false;
@@ -911,6 +1032,7 @@ static bool submit_report(AppScreen *screen)
 {
     ReportRecord record;
     ReportRecord oldest;
+    SocialRecord oldest_social;
     bool full = report_count >= MAX_REPORTS;
 
     if (!has_non_whitespace(title)) {
@@ -944,14 +1066,19 @@ static bool submit_report(AppScreen *screen)
 
     if (full) {
         oldest = reports[0];
+        oldest_social = social[0];
 
         memmove(&reports[0], &reports[1],
                 (MAX_REPORTS - 1) * sizeof(ReportRecord));
+        memmove(&social[0], &social[1],
+                (MAX_REPORTS - 1) * sizeof(SocialRecord));
 
         report_count--;
     }
 
-    reports[report_count++] = record;
+    reports[report_count] = record;
+    memset(&social[report_count], 0, sizeof(SocialRecord));
+    report_count++;
 
     if (!save_reports()) {
         report_count--;
@@ -961,6 +1088,9 @@ static bool submit_report(AppScreen *screen)
                     (MAX_REPORTS - 1) * sizeof(ReportRecord));
 
             reports[0] = oldest;
+            memmove(&social[1], &social[0],
+                    (MAX_REPORTS - 1) * sizeof(SocialRecord));
+            social[0] = oldest_social;
             report_count++;
         }
 
@@ -969,6 +1099,7 @@ static bool submit_report(AppScreen *screen)
         return false;
     }
 
+    save_social();
     error_message[0] = '\0';
     *screen = SCREEN_CONFIRMATION;
     return true;
@@ -1060,14 +1191,9 @@ static int resolution_rate(void)
 
 static float max_incident_scroll(int filter, const char *query)
 {
-    /*
-       The feed viewport is y=350..810 (460 px). Cards begin at y=365,
-       are 108 px tall, and each row advances by 125 px. This exact
-       content extent prevents the last card being cut off at the end.
-    */
-    float value =
-        (float)filtered_count(filter, query) * 125.0f - 462.0f;
-
+    /* Cards begin at 380, advance by 160, and are 146px tall.
+       The clipped feed viewport is 370..810 (440px high). */
+    float value = (float)filtered_count(filter, query) * 160.0f - 444.0f;
     return value > 0.0f ? value : 0.0f;
 }
 
@@ -1282,51 +1408,53 @@ static void draw_incidents(SDL_Renderer *r, float sx, float sy,
           search_query[0] ? INK_R : MUTED_R,
           search_query[0] ? INK_G : MUTED_G,
           search_query[0] ? INK_B : MUTED_B);
-    if (!report_count) {
-        card(r, sx, sy, 18, 355, 384, 170);
-        label_size(r, sx, sy, 38, 390, "A quieter campus starts here.",
-                   INK_R, INK_G, INK_B, 19);
-        label(r, sx, sy, 38, 430, "No posts have been shared yet.", MUTED_R, MUTED_G, MUTED_B);
-        label(r, sx, sy, 38, 465, "Be the first to speak up.", MUTED_R, MUTED_G, MUTED_B);
-        button(r, sx, sy, 20, 570, 380, 75, "SHARE A CAMPUS ISSUE   →", true);
-        return;
-    }
     snprintf(summary, sizeof(summary), "%u POSTS  ·  COMMUNITY PULSE", (unsigned)count);
     label(r, sx, sy, 22, 340, summary, RED_R, RED_G, RED_B);
-    if (!count) {
-        card(r, sx, sy, 18, 380, 384, 150);
-        label_size(r, sx, sy, 38, 420, "Nothing matches just yet.", INK_R, INK_G, INK_B, 18);
-        label(r, sx, sy, 38, 465, "Try another search or category.", MUTED_R, MUTED_G, MUTED_B);
-        return;
-    }
+
+    /* Feed viewport begins below the summary label, so scrolling can never
+       paint over the title, filters, search field, or post count. */
     SDL_Rect feed_clip = {
         (int)floorf(18.0f * sx),
-        (int)floorf(350.0f * sy),
+        (int)floorf(map_y(370.0f) * sy),
         (int)ceilf(384.0f * sx),
-        (int)ceilf(460.0f * sy)
+        (int)ceilf(map_h(440.0f) * sy)
     };
     SDL_SetRenderClipRect(r, &feed_clip);
 
+    if (count == 0) {
+        card(r, sx, sy, 18, 382, 384, 150);
+        label_size(r, sx, sy, 38, 418,
+                   report_count ? "Nothing matches just yet." : "A quieter campus starts here.",
+                   INK_R, INK_G, INK_B, 18);
+        label(r, sx, sy, 38, 458,
+              report_count ? "Try another search or category." : "No posts have been shared yet.",
+              MUTED_R, MUTED_G, MUTED_B);
+        if (!report_count)
+            label(r, sx, sy, 38, 490, "Be the first to speak up.", MUTED_R, MUTED_G, MUTED_B);
+        SDL_SetRenderClipRect(r, NULL);
+        return;
+    }
+
     for (size_t row = 0; row < count; row++) {
         size_t index = filtered_index(row, filter, search_query);
-        float y = 365 + row * 125.0f - scroll;
-        /*
-           Do not discard a card just because its top edge has crossed
-           the viewport. Its lower part must remain visible until the
-           clip boundary actually hides it.
-        */
-        if (index == (size_t)-1 || y + 108.0f <= 350.0f || y >= 810.0f)
+        float y = 380 + row * 160.0f - scroll;
+        if (index == (size_t)-1 || y + 146.0f <= 370.0f || y >= 810.0f)
             continue;
+
         ReportRecord *item = &reports[index];
-        char meta[128], detail[80], confirmation[40];
+        SocialRecord *social_item = &social[index];
+        char meta[128], detail[80], like_text[32], dislike_text[32], comment_text[32];
         Uint8 cr, cg, cb, sr, sg, sb;
         severity_color(item->severity, &cr, &cg, &cb);
         status_color(item->status, &sr, &sg, &sb);
         snprintf(meta, sizeof(meta), "%s  ·  %s", categories[item->category], severities[item->severity]);
         snprintf(detail, sizeof(detail), "%.24s  ·  %.30s", item->location, item->description);
-        snprintf(confirmation, sizeof(confirmation), "%d PEOPLE CONFIRMED", item->confirmations);
-        card(r, sx, sy, 18, y, 384, 108);
-        rounded(r, sx, sy, 18, y, 4, 108, 2, cr, cg, cb);
+        snprintf(like_text, sizeof(like_text), "LIKE  %d", social_item->likes);
+        snprintf(dislike_text, sizeof(dislike_text), "DISLIKE  %d", social_item->dislikes);
+        snprintf(comment_text, sizeof(comment_text), "COMMENT  %d", social_item->comment_count);
+
+        card(r, sx, sy, 18, y, 384, 146);
+        rounded(r, sx, sy, 18, y, 4, 146, 2, cr, cg, cb);
         label_size(r, sx, sy, 34, y + 9, item->title, INK_R, INK_G, INK_B, 16);
         label(r, sx, sy, 34, y + 34, meta, cr, cg, cb);
         rounded(r, sx, sy, 292, y + 29, 96, 24, 8, 245, 239, 232);
@@ -1334,9 +1462,80 @@ static void draw_incidents(SDL_Renderer *r, float sx, float sy,
                            status_name(item->status), sr, sg, sb, 11);
         line(r, sx, sy, 34, y + 62, 350, 237, 231, 222);
         label(r, sx, sy, 34, y + 69, detail, MUTED_R, MUTED_G, MUTED_B);
-        label(r, sx, sy, 34, y + 89, confirmation, RED_R, RED_G, RED_B);
+        snprintf(detail, sizeof(detail), "%d CONFIRMATIONS", item->confirmations);
+        label(r, sx, sy, 34, y + 91, detail, RED_R, RED_G, RED_B);
+
+        /* Three compact, individually tappable social actions. */
+        rounded(r, sx, sy, 29, y + 113, 108, 26, 9,
+                social_item->reaction == 1 ? 239 : 246,
+                social_item->reaction == 1 ? 222 : 241,
+                social_item->reaction == 1 ? 225 : 235);
+        rounded(r, sx, sy, 145, y + 113, 112, 26, 9,
+                social_item->reaction == -1 ? 239 : 246,
+                social_item->reaction == -1 ? 222 : 241,
+                social_item->reaction == -1 ? 225 : 235);
+        rounded(r, sx, sy, 265, y + 113, 126, 26, 9, 246, 241, 235);
+        draw_text_centered(r, sx, sy, 83, y + 126, like_text,
+                           social_item->reaction == 1 ? RED_R : MUTED_R,
+                           social_item->reaction == 1 ? RED_G : MUTED_G,
+                           social_item->reaction == 1 ? RED_B : MUTED_B, 11);
+        draw_text_centered(r, sx, sy, 201, y + 126, dislike_text,
+                           social_item->reaction == -1 ? RED_R : MUTED_R,
+                           social_item->reaction == -1 ? RED_G : MUTED_G,
+                           social_item->reaction == -1 ? RED_B : MUTED_B, 11);
+        draw_text_centered(r, sx, sy, 328, y + 126, comment_text,
+                           RED_R, RED_G, RED_B, 11);
     }
     SDL_SetRenderClipRect(r, NULL);
+}
+
+static void draw_comments(SDL_Renderer *r, float sx, float sy,
+                          size_t selected, bool keyboard, ActiveField active)
+{
+    background(r, sx, sy);
+    header(r, sx, sy, "Conversation", "COMMENTS ON THIS CAMPUS REPORT", false);
+    if (keyboard) done_button(r, sx, sy);
+    if (selected >= report_count) return;
+    ReportRecord *item = &reports[selected];
+    char count_line[64];
+    card(r, sx, sy, 18, 175, 384, 118);
+    label_size(r, sx, sy, 34, 193, item->title, INK_R, INK_G, INK_B, 17);
+    label(r, sx, sy, 34, 225, item->location, MUTED_R, MUTED_G, MUTED_B);
+    snprintf(count_line, sizeof(count_line), "%d COMMENTS", social[selected].comment_count);
+    label(r, sx, sy, 34, 258, count_line, RED_R, RED_G, RED_B);
+
+    float list_bottom = keyboard ? 470.0f : 660.0f;
+    SDL_Rect clip = {(int)floorf(18.0f*sx), (int)floorf(map_y(310)*sy),
+                     (int)ceilf(384.0f*sx), (int)ceilf(map_h(list_bottom - 310.0f)*sy)};
+    SDL_SetRenderClipRect(r, &clip);
+    int total = social[selected].comment_count;
+    int first = 0;
+    if (keyboard && total > 2) first = total - 2;
+    if (!total) {
+        card(r, sx, sy, 18, 330, 384, 100);
+        label(r, sx, sy, 36, 365, "No comments yet. Start the conversation.", MUTED_R, MUTED_G, MUTED_B);
+    } else {
+        for (int i = first; i < total; i++) {
+            float y = 320 + (i - first) * 58.0f;
+            card(r, sx, sy, 18, y, 384, 50);
+            label(r, sx, sy, 32, y + 17, social[selected].comments[i], INK_R, INK_G, INK_B);
+        }
+    }
+    SDL_SetRenderClipRect(r, NULL);
+
+    float input_y = keyboard ? 500.0f : 710.0f;
+    float button_y = keyboard ? 570.0f : 780.0f;
+    label(r, sx, sy, 24, input_y - 30, "ADD A COMMENT", RED_R, RED_G, RED_B);
+    rounded(r, sx, sy, 18, input_y, 384, 58, 14,
+            active == FIELD_COMMENT ? 255 : 250,
+            active == FIELD_COMMENT ? 252 : 247,
+            active == FIELD_COMMENT ? 249 : 243);
+    label(r, sx, sy, 32, input_y + 19,
+          comment_draft[0] ? comment_draft : "Write something constructive...",
+          comment_draft[0] ? INK_R : MUTED_R,
+          comment_draft[0] ? INK_G : MUTED_G,
+          comment_draft[0] ? INK_B : MUTED_B);
+    button(r, sx, sy, 18, button_y, 384, 48, "POST COMMENT", true);
 }
 
 /* =========================================================
@@ -1720,6 +1919,7 @@ int main(int argc, char *argv[])
     }
 
     load_reports();
+    load_social();
     load_profile();
 
     if (!SDL_CreateWindowAndRenderer(
@@ -1816,7 +2016,7 @@ int main(int argc, char *argv[])
                 finger_moved = false;
 
                 finger_start_x = event.tfinger.x * W;
-                finger_start_y = event.tfinger.y * H;
+                finger_start_y = unmap_y(event.tfinger.y * H);
                 finger_last_y = finger_start_y;
                 last_scroll_motion = SDL_GetTicks();
                 incidents_velocity = 0.0f;
@@ -1829,7 +2029,7 @@ int main(int argc, char *argv[])
                 finger_down) {
 
                 float current_x = event.tfinger.x * W;
-                float current_y = event.tfinger.y * H;
+                float current_y = unmap_y(event.tfinger.y * H);
 
                 float dx = current_x - finger_start_x;
                 float dy = current_y - finger_start_y;
@@ -1840,7 +2040,7 @@ int main(int argc, char *argv[])
 
                 if (finger_moved &&
                     screen == SCREEN_INCIDENTS &&
-                    finger_start_y >= 350.0f &&
+                    finger_start_y >= 370.0f &&
                     finger_start_y < 810.0f) {
 
                     float delta_y = current_y - finger_last_y;
@@ -1887,7 +2087,7 @@ int main(int argc, char *argv[])
 
                 if (!finger_moved) {
                     tx = event.tfinger.x * W;
-                    ty = event.tfinger.y * H;
+                    ty = unmap_y(event.tfinger.y * H);
                 }
 
                 finger_down = false;
@@ -2079,21 +2279,31 @@ int main(int argc, char *argv[])
                            ty >= 355 && ty <= 810) {
 
                     float content_y =
-                        ty - 365 + incidents_scroll;
+                        ty - 380 + incidents_scroll;
 
                     if (content_y >= 0) {
-                        size_t row = (size_t)(content_y / 125);
+                        size_t row = (size_t)(content_y / 160);
 
                         size_t index = filtered_index(
                             row, incident_filter, search_query
                         );
 
-                        float within_row =
-                            content_y - (float)row * 125;
+                        float within_row = content_y - (float)row * 160;
 
-                        if (within_row <= 108 &&
-                            index != (size_t)-1) {
-
+                        if (index != (size_t)-1 && within_row >= 113 && within_row <= 141) {
+                            if (tx >= 29 && tx <= 137) {
+                                stop_text_input(window, &active);
+                                add_reaction(index, 1);
+                            } else if (tx >= 145 && tx <= 257) {
+                                stop_text_input(window, &active);
+                                add_reaction(index, -1);
+                            } else if (tx >= 265 && tx <= 391) {
+                                stop_text_input(window, &active);
+                                selected_report = index;
+                                comment_draft[0] = '\0';
+                                screen = SCREEN_COMMENTS;
+                            }
+                        } else if (within_row >= 0 && within_row <= 108) {
                             stop_text_input(window, &active);
                             selected_report = index;
                             detail_from_admin = false;
@@ -2103,9 +2313,27 @@ int main(int argc, char *argv[])
                 }
             }
 
+            /* COMMENTS */
+            else if (screen == SCREEN_COMMENTS) {
+                if (keyboard_visible && ty >= 25 && ty <= 90 && tx >= 315 && tx <= 405) {
+                    stop_text_input(window, &active);
+                } else if (ty >= 35 && ty <= 115 && tx >= 15 && tx <= 180) {
+                    stop_text_input(window, &active);
+                    screen = SCREEN_INCIDENTS;
+                } else if (ty >= (keyboard_visible ? 490 : 700) && ty <= (keyboard_visible ? 565 : 775) && tx >= 18 && tx <= 402) {
+                    activate_field(window, &active, FIELD_COMMENT);
+                } else if (ty >= (keyboard_visible ? 570 : 780) && ty <= (keyboard_visible ? 635 : 840) && tx >= 18 && tx <= 402) {
+                    stop_text_input(window, &active);
+                    if (add_comment(selected_report)) {
+                        /* Keep the latest comment in view; feed stays underneath. */
+                    }
+                }
+            }
+
             /* PROFILE */
 
             else if (screen == SCREEN_PROFILE) {
+
 
                 if (profile_editing) {
 
@@ -2315,6 +2543,11 @@ int main(int argc, char *argv[])
                 draw_profile(renderer, sx, sy,
                              profile_editing, active);
                 break;
+
+            case SCREEN_COMMENTS:
+                draw_comments(renderer, sx, sy, selected_report,
+                              keyboard_visible, active);
+                break;
         }
 
         if (!profile_editing &&
@@ -2334,6 +2567,7 @@ int main(int argc, char *argv[])
         SDL_StopTextInput(window);
 
     save_profile();
+    save_social();
 
     SDL_DestroyRenderer(renderer);
     SDL_DestroyWindow(window);
