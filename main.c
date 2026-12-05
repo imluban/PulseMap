@@ -468,15 +468,23 @@ static void button(SDL_Renderer *r, float sx, float sy,
 }
 
 static void header(SDL_Renderer *r, float sx, float sy,
-                   const char *heading, const char *subheading)
+                   const char *heading, const char *subheading,
+                   bool show_brand)
 {
     rect(r, sx, sy, 0, 0, W, 155, BG_R, BG_G, BG_B);
-    rounded(r, sx, sy, 20, 26, 72, 28, 9,
-            239, 229, 220);
-    label(r, sx, sy, 31, 34, "PULSEMAP", RED_R, RED_G, RED_B);
-    label(r, sx, sy, 22, 73, "‹  BACK", MUTED_R, MUTED_G, MUTED_B);
-    label_size(r, sx, sy, 22, 99, heading, INK_R, INK_G, INK_B, 23);
-    label(r, sx, sy, 23, 132, subheading, MUTED_R, MUTED_G, MUTED_B);
+
+    if (show_brand) {
+        rounded(r, sx, sy, 20, 26, 72, 28, 9,
+                239, 229, 220);
+        label(r, sx, sy, 31, 34, "PULSEMAP", RED_R, RED_G, RED_B);
+    }
+
+    label(r, sx, sy, 22, show_brand ? 73 : 34,
+          "‹  BACK", MUTED_R, MUTED_G, MUTED_B);
+    label_size(r, sx, sy, 22, show_brand ? 99 : 69,
+               heading, INK_R, INK_G, INK_B, 23);
+    label(r, sx, sy, 23, show_brand ? 132 : 105,
+          subheading, MUTED_R, MUTED_G, MUTED_B);
     line(r, sx, sy, 20, 154, 380, 230, 222, 212);
 }
 
@@ -1052,10 +1060,15 @@ static int resolution_rate(void)
 
 static float max_incident_scroll(int filter, const char *query)
 {
+    /*
+       The feed viewport is y=350..810 (460 px). Cards begin at y=365,
+       are 108 px tall, and each row advances by 125 px. This exact
+       content extent prevents the last card being cut off at the end.
+    */
     float value =
-        (float)filtered_count(filter, query) * 125.0f - 445.0f;
+        (float)filtered_count(filter, query) * 125.0f - 462.0f;
 
-    return value > 0 ? value : 0;
+    return value > 0.0f ? value : 0.0f;
 }
 
 static const char *status_name(int status)
@@ -1130,8 +1143,8 @@ static void draw_dashboard(SDL_Renderer *r, float sx, float sy)
             239, 231, 219);
     rounded(r, sx, sy, 328, 18, 74, 74, 37,
             232, 218, 200);
-    label(r, sx, sy, 24, 26, "EAST DELTA UNIVERSITY",
-          MUTED_R, MUTED_G, MUTED_B);
+    label_size(r, sx, sy, 24, 26, "PULSEMAP",
+               RED_R, RED_G, RED_B, 17);
     label_size(r, sx, sy, 22, 62, "Your campus,", INK_R, INK_G, INK_B, 29);
     label_size(r, sx, sy, 22, 99, "in your hands.", RED_R, RED_G, RED_B, 29);
     label(r, sx, sy, 24, 151, "A BETTER CAMPUS STARTS WITH A VOICE",
@@ -1244,7 +1257,7 @@ static void draw_incidents(SDL_Renderer *r, float sx, float sy,
     size_t count = filtered_count(filter, search_query);
     char summary[96];
     background(r, sx, sy);
-    header(r, sx, sy, "Campus community", "ISSUES SHARED BY THE COMMUNITY");
+    header(r, sx, sy, "Campus community", "ISSUES SHARED BY THE COMMUNITY", false);
     if (keyboard && active == FIELD_SEARCH) done_button(r, sx, sy);
     const char *names[] = {"ALL POSTS", "FACILITIES", "CLEANLINESS", "SAFETY", "INTERNET", "OTHER"};
     int filters[] = {-1, 0, 1, 2, 3, 4};
@@ -1287,15 +1300,23 @@ static void draw_incidents(SDL_Renderer *r, float sx, float sy,
         return;
     }
     SDL_Rect feed_clip = {
-        (int)(18 * sx), (int)(350 * sy),
-        (int)(384 * sx), (int)(460 * sy)
+        (int)floorf(18.0f * sx),
+        (int)floorf(350.0f * sy),
+        (int)ceilf(384.0f * sx),
+        (int)ceilf(460.0f * sy)
     };
     SDL_SetRenderClipRect(r, &feed_clip);
 
     for (size_t row = 0; row < count; row++) {
         size_t index = filtered_index(row, filter, search_query);
         float y = 365 + row * 125.0f - scroll;
-        if (index == (size_t)-1 || y < 350 || y > 810) continue;
+        /*
+           Do not discard a card just because its top edge has crossed
+           the viewport. Its lower part must remain visible until the
+           clip boundary actually hides it.
+        */
+        if (index == (size_t)-1 || y + 108.0f <= 350.0f || y >= 810.0f)
+            continue;
         ReportRecord *item = &reports[index];
         char meta[128], detail[80], confirmation[40];
         Uint8 cr, cg, cb, sr, sg, sb;
@@ -1404,7 +1425,7 @@ static void draw_detail(SDL_Renderer *r, float sx, float sy,
     ReportRecord *item = &reports[selected];
 
     background(r, sx, sy);
-    header(r, sx, sy, "POST DETAILS", "COMMUNITY ISSUE");
+    header(r, sx, sy, "POST DETAILS", "COMMUNITY ISSUE", true);
 
     card(r, sx, sy, 18, 180, 384, 610);
 
@@ -1569,7 +1590,7 @@ static void draw_admin(SDL_Renderer *r, float sx, float sy)
 
     background(r, sx, sy);
     header(r, sx, sy, "Campus overview",
-           "LOCAL DEMO ADMIN  ·  NOT SECURE");
+           "LOCAL DEMO ADMIN  ·  NOT SECURE", true);
 
     card(r, sx, sy, 16, 175, 388, 150);
 
@@ -1783,9 +1804,9 @@ int main(int argc, char *argv[])
             if (event.type == SDL_EVENT_MOUSE_WHEEL &&
                 screen == SCREEN_INCIDENTS) {
 
-                incidents_velocity -= event.wheel.y * 780.0f;
-                if (incidents_velocity > 2200.0f) incidents_velocity = 2200.0f;
-                if (incidents_velocity < -2200.0f) incidents_velocity = -2200.0f;
+                incidents_velocity -= event.wheel.y * 900.0f;
+                if (incidents_velocity > 2600.0f) incidents_velocity = 2600.0f;
+                if (incidents_velocity < -2600.0f) incidents_velocity = -2600.0f;
                 continue;
             }
 
@@ -1819,7 +1840,8 @@ int main(int argc, char *argv[])
 
                 if (finger_moved &&
                     screen == SCREEN_INCIDENTS &&
-                    finger_start_y < 810) {
+                    finger_start_y >= 350.0f &&
+                    finger_start_y < 810.0f) {
 
                     float delta_y = current_y - finger_last_y;
                     incidents_scroll -= delta_y;
@@ -1827,10 +1849,16 @@ int main(int argc, char *argv[])
                     Uint64 motion_now = SDL_GetTicks();
                     Uint64 elapsed_ms = motion_now - last_scroll_motion;
                     if (elapsed_ms > 0) {
-                        incidents_velocity = -delta_y * 1000.0f /
-                                             (float)elapsed_ms;
-                        if (incidents_velocity > 2600.0f) incidents_velocity = 2600.0f;
-                        if (incidents_velocity < -2600.0f) incidents_velocity = -2600.0f;
+                        float instantaneous = -delta_y * 1000.0f /
+                                              (float)elapsed_ms;
+
+                        /* Low-pass the finger velocity to avoid jerky fling spikes. */
+                        incidents_velocity = incidents_velocity * 0.58f +
+                                             instantaneous * 0.42f;
+                        if (incidents_velocity > 3000.0f)
+                            incidents_velocity = 3000.0f;
+                        if (incidents_velocity < -3000.0f)
+                            incidents_velocity = -3000.0f;
                     }
                     last_scroll_motion = motion_now;
 
@@ -2232,7 +2260,7 @@ int main(int argc, char *argv[])
             float max_scroll =
                 max_incident_scroll(incident_filter, search_query);
             incidents_scroll += incidents_velocity * frame_dt;
-            incidents_velocity *= powf(0.055f, frame_dt);
+            incidents_velocity *= powf(0.12f, frame_dt);
 
             if (incidents_scroll < 0.0f) {
                 incidents_scroll = 0.0f;
