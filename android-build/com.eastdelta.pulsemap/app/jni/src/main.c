@@ -1568,9 +1568,11 @@ static void draw_comments(SDL_Renderer *r, float sx, float sy,
         SDL_SetRenderClipRect(r, NULL);
     }
 
-    /* Keep the composer in the clear area above the Android keyboard. */
-    float input_y = keyboard ? 315.0f : 710.0f;
-    float button_y = keyboard ? 385.0f : 780.0f;
+    /* Keep the composer low in the available area while the IME is open.
+       The comment list is hidden in this mode, leaving a dedicated composer
+       zone that does not collide with the report summary above. */
+    float input_y = keyboard ? 455.0f : 710.0f;
+    float button_y = keyboard ? 525.0f : 780.0f;
     label(r, sx, sy, 24, input_y - 30, "ADD A COMMENT", RED_R, RED_G, RED_B);
     rounded(r, sx, sy, 18, input_y, 384, 58, 14,
             active == FIELD_COMMENT ? 255 : 250,
@@ -2368,9 +2370,9 @@ int main(int argc, char *argv[])
                 } else if (ty >= 35 && ty <= 115 && tx >= 15 && tx <= 180) {
                     stop_text_input(window, &active);
                     screen = SCREEN_INCIDENTS;
-                } else if (ty >= (keyboard_visible ? 305 : 700) && ty <= (keyboard_visible ? 380 : 775) && tx >= 18 && tx <= 402) {
+                } else if (ty >= (keyboard_visible ? 445 : 700) && ty <= (keyboard_visible ? 520 : 775) && tx >= 18 && tx <= 402) {
                     activate_field(window, &active, FIELD_COMMENT);
-                } else if (ty >= (keyboard_visible ? 380 : 780) && ty <= (keyboard_visible ? 450 : 840) && tx >= 18 && tx <= 402) {
+                } else if (ty >= (keyboard_visible ? 520 : 780) && ty <= (keyboard_visible ? 590 : 840) && tx >= 18 && tx <= 402) {
                     stop_text_input(window, &active);
                     if (add_comment(selected_report)) {
                         /* Keep the latest comment in view; feed stays underneath. */
@@ -2553,7 +2555,7 @@ int main(int argc, char *argv[])
 
         if (active != FIELD_NONE) {
             int anchor_y = 220;
-            if (screen == SCREEN_COMMENTS) anchor_y = keyboard_visible ? 315 : 710;
+            if (screen == SCREEN_COMMENTS) anchor_y = keyboard_visible ? 455 : 710;
             else if (screen == SCREEN_INCIDENTS) anchor_y = 294;
             else if (screen == SCREEN_REPORT) {
                 if (active == FIELD_TITLE) anchor_y = keyboard_visible ? 220 : 275;
@@ -2623,6 +2625,13 @@ int main(int argc, char *argv[])
 
             bottom_nav(renderer, sx, sy, screen);
         }
+
+        /* Dark wine strip in the reserved status-bar safe area. This keeps
+           Android's status icons legible against a consistent dark contrast. */
+        SDL_FRect status_bar = {0.0f, 0.0f, (float)output_w,
+                                map_y(0.0f) * sy};
+        color(renderer, 76, 13, 34);
+        SDL_RenderFillRect(renderer, &status_bar);
 
         SDL_RenderPresent(renderer);
         SDL_Delay(8);
