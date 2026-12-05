@@ -321,6 +321,46 @@ static void draw_text(SDL_Renderer *renderer, float sx, float sy,
     draw_text_sized(renderer, sx, sy, x, y, text, r, g, b, 14);
 }
 
+/* Draw text around its true visual centre, not an estimated baseline.
+   Use this for labels sitting inside buttons, chips and navigation pills. */
+static void draw_text_centered(SDL_Renderer *renderer,
+                               float sx, float sy,
+                               float center_x, float center_y,
+                               const char *text,
+                               Uint8 r, Uint8 g, Uint8 b,
+                               int base_size)
+{
+    if (!font || !text || !text[0]) return;
+
+    float scale = ui_scale;
+    if (scale < 1.0f) scale = 1.0f;
+
+    int size = base_size;
+    if (size < 9) size = 9;
+    if (size > 34) size = 34;
+
+    TTF_SetFontSize(font, (float)(size * scale));
+    TextCacheEntry *entry = get_text_texture(
+        renderer, text, r, g, b, (int)(size * scale + 0.5f));
+    if (!entry || !entry->texture) return;
+
+    SDL_FRect dst = {
+        (center_x - entry->width / (2.0f * scale)) * sx,
+        (center_y - entry->height / (2.0f * scale)) * sy,
+        entry->width * sx / scale,
+        entry->height * sy / scale
+    };
+    SDL_RenderTexture(renderer, entry->texture, NULL, &dst);
+}
+
+static void centered_label(SDL_Renderer *r, float sx, float sy,
+                           float cx, float cy, const char *text,
+                           Uint8 red, Uint8 green, Uint8 blue)
+{
+    draw_text_centered(r, sx, sy, cx, cy, text,
+                       red, green, blue, 14);
+}
+
 /* =========================================================
    DRAWING HELPERS
    ========================================================= */
@@ -418,12 +458,12 @@ static void button(SDL_Renderer *r, float sx, float sy,
         rounded(r, sx, sy, x, y + 2, w, h, 15, 77, 19, 39);
         rounded(r, sx, sy, x, y, w, h, 15,
                 RED_R, RED_G, RED_B);
-        label_size(r, sx, sy, x + 20, y + h / 2 - 9,
-                   text, 255, 252, 249, 15);
+        draw_text_centered(r, sx, sy, x + w / 2, y + h / 2,
+                           text, 255, 252, 249, 15);
     } else {
         rounded(r, sx, sy, x, y, w, h, 15, 246, 239, 232);
-        label_size(r, sx, sy, x + 20, y + h / 2 - 8,
-                   text, RED_R, RED_G, RED_B, 14);
+        draw_text_centered(r, sx, sy, x + w / 2, y + h / 2,
+                           text, RED_R, RED_G, RED_B, 14);
     }
 }
 
@@ -468,8 +508,8 @@ static void done_button(SDL_Renderer *r, float sx, float sy)
 {
     rounded(r, sx, sy, 325, 35, 75, 45, 13,
             239, 229, 220);
-    label(r, sx, sy, 341, 50, "DONE",
-          RED_R, RED_G, RED_B);
+    centered_label(r, sx, sy, 362.5f, 57.5f, "DONE",
+                   RED_R, RED_G, RED_B);
 }
 
 /* =========================================================
@@ -1069,10 +1109,10 @@ static void bottom_nav(SDL_Renderer *r, float sx, float sy,
             rounded(r, sx, sy, x + 12, 827, 81, 48, 15,
                     245, 236, 230);
         }
-        label(r, sx, sy, x + (i == 1 ? 35 : 27), 850, names[i],
-              i == active ? RED_R : 143,
-              i == active ? RED_G : 134,
-              i == active ? RED_B : 134);
+        centered_label(r, sx, sy, x + 52.5f, 851, names[i],
+                       i == active ? RED_R : 143,
+                       i == active ? RED_G : 134,
+                       i == active ? RED_B : 134);
     }
 }
 
@@ -1215,9 +1255,10 @@ static void draw_incidents(SDL_Renderer *r, float sx, float sy,
         rounded(r, sx, sy, x, y, 193, 32, 11,
                 selected ? RED_R : 255, selected ? RED_G : 255,
                 selected ? RED_B : 255);
-        label(r, sx, sy, x + 12, y + 10, names[i],
-              selected ? 255 : MUTED_R, selected ? 255 : MUTED_G,
-              selected ? 255 : MUTED_B);
+        centered_label(r, sx, sy, x + 96.5f, y + 16,
+                       names[i], selected ? 255 : MUTED_R,
+                       selected ? 255 : MUTED_G,
+                       selected ? 255 : MUTED_B);
     }
     rounded(r, sx, sy, 16, 294, 388, 42, 14,
             active == FIELD_SEARCH ? 255 : 239,
@@ -1245,6 +1286,12 @@ static void draw_incidents(SDL_Renderer *r, float sx, float sy,
         label(r, sx, sy, 38, 465, "Try another search or category.", MUTED_R, MUTED_G, MUTED_B);
         return;
     }
+    SDL_Rect feed_clip = {
+        (int)(18 * sx), (int)(350 * sy),
+        (int)(384 * sx), (int)(460 * sy)
+    };
+    SDL_SetRenderClipRect(r, &feed_clip);
+
     for (size_t row = 0; row < count; row++) {
         size_t index = filtered_index(row, filter, search_query);
         float y = 365 + row * 125.0f - scroll;
@@ -1262,11 +1309,13 @@ static void draw_incidents(SDL_Renderer *r, float sx, float sy,
         label_size(r, sx, sy, 34, y + 9, item->title, INK_R, INK_G, INK_B, 16);
         label(r, sx, sy, 34, y + 34, meta, cr, cg, cb);
         rounded(r, sx, sy, 292, y + 29, 96, 24, 8, 245, 239, 232);
-        label(r, sx, sy, 300, y + 36, status_name(item->status), sr, sg, sb);
+        draw_text_centered(r, sx, sy, 340, y + 41,
+                           status_name(item->status), sr, sg, sb, 11);
         line(r, sx, sy, 34, y + 62, 350, 237, 231, 222);
         label(r, sx, sy, 34, y + 69, detail, MUTED_R, MUTED_G, MUTED_B);
         label(r, sx, sy, 34, y + 89, confirmation, RED_R, RED_G, RED_B);
     }
+    SDL_SetRenderClipRect(r, NULL);
 }
 
 /* =========================================================
@@ -1305,7 +1354,8 @@ static void draw_profile(SDL_Renderer *r, float sx, float sy,
             }
         }
     }
-    label_size(r, sx, sy, 45, 132, initials, 255, 252, 249, 22);
+    draw_text_centered(r, sx, sy, 59, 146, initials,
+                       255, 252, 249, 22);
     label_size(r, sx, sy, 110, 120, profile_name, INK_R, INK_G, INK_B, 18);
     label(r, sx, sy, 110, 151, profile_department, MUTED_R, MUTED_G, MUTED_B);
     card(r, sx, sy, 16, 210, 388, 110);
@@ -1464,8 +1514,8 @@ static void draw_detail(SDL_Renderer *r, float sx, float sy,
     rounded(r, sx, sy, 220, 720, 165, 48, 10,
             RED_R, RED_G, RED_B);
 
-    label(r, sx, sy, 260, 737,
-          "UPDATE", 255, 255, 255);
+    centered_label(r, sx, sy, 302.5f, 744,
+                   "UPDATE", 255, 255, 255);
 
     char confirmation[64];
 
@@ -1475,8 +1525,8 @@ static void draw_detail(SDL_Renderer *r, float sx, float sy,
     rounded(r, sx, sy, 24, 775, 372, 32, 8,
             RED_R, RED_G, RED_B);
 
-    label(r, sx, sy, 45, 783,
-          confirmation, 255, 255, 255);
+    draw_text_centered(r, sx, sy, 210, 791,
+                       confirmation, 255, 255, 255, 12);
 }
 
 /* =========================================================
@@ -1619,7 +1669,10 @@ int main(int argc, char *argv[])
     AppScreen screen = SCREEN_DASHBOARD;
     ActiveField active = FIELD_NONE;
 
-    float incidents_scroll = 0;
+    float incidents_scroll = 0.0f;
+    float incidents_velocity = 0.0f;
+    Uint64 last_scroll_motion = 0;
+    Uint64 last_frame_ticks = SDL_GetTicks();
     int incident_filter = -1;
 
     size_t selected_report = 0;
@@ -1730,17 +1783,9 @@ int main(int argc, char *argv[])
             if (event.type == SDL_EVENT_MOUSE_WHEEL &&
                 screen == SCREEN_INCIDENTS) {
 
-                incidents_scroll -= event.wheel.y * 65.0f;
-
-                float max_scroll =
-                    max_incident_scroll(incident_filter, search_query);
-
-                if (incidents_scroll < 0)
-                    incidents_scroll = 0;
-
-                if (incidents_scroll > max_scroll)
-                    incidents_scroll = max_scroll;
-
+                incidents_velocity -= event.wheel.y * 780.0f;
+                if (incidents_velocity > 2200.0f) incidents_velocity = 2200.0f;
+                if (incidents_velocity < -2200.0f) incidents_velocity = -2200.0f;
                 continue;
             }
 
@@ -1752,6 +1797,8 @@ int main(int argc, char *argv[])
                 finger_start_x = event.tfinger.x * W;
                 finger_start_y = event.tfinger.y * H;
                 finger_last_y = finger_start_y;
+                last_scroll_motion = SDL_GetTicks();
+                incidents_velocity = 0.0f;
 
                 continue;
             }
@@ -1774,16 +1821,29 @@ int main(int argc, char *argv[])
                     screen == SCREEN_INCIDENTS &&
                     finger_start_y < 810) {
 
-                    incidents_scroll -= current_y - finger_last_y;
+                    float delta_y = current_y - finger_last_y;
+                    incidents_scroll -= delta_y;
+
+                    Uint64 motion_now = SDL_GetTicks();
+                    Uint64 elapsed_ms = motion_now - last_scroll_motion;
+                    if (elapsed_ms > 0) {
+                        incidents_velocity = -delta_y * 1000.0f /
+                                             (float)elapsed_ms;
+                        if (incidents_velocity > 2600.0f) incidents_velocity = 2600.0f;
+                        if (incidents_velocity < -2600.0f) incidents_velocity = -2600.0f;
+                    }
+                    last_scroll_motion = motion_now;
 
                     float max_scroll =
                         max_incident_scroll(incident_filter, search_query);
-
-                    if (incidents_scroll < 0)
+                    if (incidents_scroll < 0) {
                         incidents_scroll = 0;
-
-                    if (incidents_scroll > max_scroll)
+                        incidents_velocity = 0;
+                    }
+                    if (incidents_scroll > max_scroll) {
                         incidents_scroll = max_scroll;
+                        incidents_velocity = 0;
+                    }
                 }
 
                 finger_last_y = current_y;
@@ -1828,6 +1888,7 @@ int main(int argc, char *argv[])
 
                 } else if (tx < 210) {
                     incidents_scroll = 0;
+                    incidents_velocity = 0;
                     incident_filter = -1;
                     search_query[0] = '\0';
                     screen = SCREEN_INCIDENTS;
@@ -1858,6 +1919,7 @@ int main(int argc, char *argv[])
                             tx >= 16 && tx <= 404)) {
 
                     incidents_scroll = 0;
+                    incidents_velocity = 0;
                     incident_filter = -1;
                     search_query[0] = '\0';
                     screen = SCREEN_INCIDENTS;
@@ -1944,6 +2006,7 @@ int main(int argc, char *argv[])
 
                     activate_field(window, &active, FIELD_SEARCH);
                     incidents_scroll = 0;
+                    incidents_velocity = 0;
 
                 } else if (ty >= 170 && ty <= 207) {
                     stop_text_input(window, &active);
@@ -1954,6 +2017,7 @@ int main(int argc, char *argv[])
                         incident_filter = 0;
 
                     incidents_scroll = 0;
+                    incidents_velocity = 0;
 
                 } else if (ty >= 210 && ty <= 247) {
                     stop_text_input(window, &active);
@@ -1964,6 +2028,7 @@ int main(int argc, char *argv[])
                         incident_filter = 2;
 
                     incidents_scroll = 0;
+                    incidents_velocity = 0;
 
                 } else if (ty >= 250 && ty <= 287) {
                     stop_text_input(window, &active);
@@ -1974,6 +2039,7 @@ int main(int argc, char *argv[])
                         incident_filter = 4;
 
                     incidents_scroll = 0;
+                    incidents_velocity = 0;
 
                 } else if (report_count == 0 &&
                            ty >= 570 && ty <= 645) {
@@ -2123,6 +2189,7 @@ int main(int argc, char *argv[])
                     clear_report();
 
                     incidents_scroll = 0;
+                    incidents_velocity = 0;
                     incident_filter = -1;
                     search_query[0] = '\0';
 
@@ -2152,6 +2219,30 @@ int main(int argc, char *argv[])
                     }
                 }
             }
+        }
+
+        Uint64 frame_now = SDL_GetTicks();
+        float frame_dt = (float)(frame_now - last_frame_ticks) / 1000.0f;
+        last_frame_ticks = frame_now;
+        if (frame_dt > 0.05f) frame_dt = 0.05f;
+        if (frame_dt < 0.0f) frame_dt = 0.0f;
+
+        if (screen == SCREEN_INCIDENTS && !finger_down &&
+            fabsf(incidents_velocity) > 8.0f) {
+            float max_scroll =
+                max_incident_scroll(incident_filter, search_query);
+            incidents_scroll += incidents_velocity * frame_dt;
+            incidents_velocity *= powf(0.055f, frame_dt);
+
+            if (incidents_scroll < 0.0f) {
+                incidents_scroll = 0.0f;
+                incidents_velocity = 0.0f;
+            } else if (incidents_scroll > max_scroll) {
+                incidents_scroll = max_scroll;
+                incidents_velocity = 0.0f;
+            }
+        } else if (fabsf(incidents_velocity) <= 8.0f) {
+            incidents_velocity = 0.0f;
         }
 
         keyboard_visible = SDL_ScreenKeyboardShown(window);
@@ -2208,6 +2299,7 @@ int main(int argc, char *argv[])
         }
 
         SDL_RenderPresent(renderer);
+        SDL_Delay(8);
     }
 
     if (active != FIELD_NONE)
