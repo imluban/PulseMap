@@ -104,6 +104,7 @@ static ReportRecord reports[MAX_REPORTS];
 static size_t report_count = 0;
 static SocialRecord social[MAX_REPORTS];
 static char comment_draft[160] = "";
+static size_t caret_position = 0; /* UTF-8 byte offset in the active field */
 
 static bool has_non_whitespace(const char *value);
 
@@ -525,8 +526,15 @@ static void draw_text_cursor(SDL_Renderer *r, float sx, float sy,
     if (scale < 1.0f) scale = 1.0f;
     TTF_SetFontSize(font, 14.0f * scale);
 
+    size_t len = strlen(value);
+    size_t pos = caret_position > len ? len : caret_position;
+    char prefix[512];
+    if (pos >= sizeof(prefix)) pos = sizeof(prefix) - 1;
+    memcpy(prefix, value, pos);
+    prefix[pos] = '\0';
+
     int text_w = 0, text_h = 0;
-    if (!TTF_GetStringSize(font, value, 0, &text_w, &text_h)) return;
+    if (!TTF_GetStringSize(font, prefix, 0, &text_w, &text_h)) return;
 
     float cursor_x = x + (float)text_w / scale + 2.0f;
     if (cursor_x > 393.0f) cursor_x = 393.0f;
@@ -935,42 +943,97 @@ static size_t active_capacity(ActiveField f)
     }
 }
 
+static size_t utf8_next(const char *s, size_t pos)
+{
+    size_t len = strlen(s);
+    if (pos >= len) return len;
+    pos++;
+    while (pos < len && ((unsigned char)s[pos] & 0xC0) == 0x80) pos++;
+    return pos;
+}
+
+static size_t utf8_prev(const char *s, size_t pos)
+{
+    if (pos == 0) return 0;
+    pos--;
+    while (pos > 0 && ((unsigned char)s[pos] & 0xC0) == 0x80) pos--;
+    return pos;
+}
+
 static void process_text_input(ActiveField f, const char *input)
 {
     char *buffer = active_buffer(f);
     size_t cap = active_capacity(f);
-
     if (!buffer || !input || cap < 2) return;
 
-    size_t current = strlen(buffer);
+    size_t len = strlen(buffer);
+    if (caret_position > len) caret_position = len;
     size_t incoming = strlen(input);
-    size_t available = cap - current - 1;
+    if (incoming == 0 || len + incoming >= cap) return;
 
-    if (incoming > available)
-        incoming = available;
-
-    while (incoming > 0 &&
-           ((unsigned char)input[incoming] & 0xC0) == 0x80)
-        incoming--;
-
-    if (incoming)
-        memcpy(buffer + current, input, incoming);
-
-    buffer[current + incoming] = '\0';
+    memmove(buffer + caret_position + incoming,
+            buffer + caret_position, len - caret_position + 1);
+    memcpy(buffer + caret_position, input, incoming);
+    caret_position += incoming;
 }
 
-static void remove_last_character(char *buffer)
+static void erase_before_caret(char *buffer)
 {
     size_t len = strlen(buffer);
-    if (!len) return;
+    if (caret_position > len) caret_position = len;
+    if (!caret_position) return;
+    size_t previous = utf8_prev(buffer, caret_position);
+    memmove(buffer + previous, buffer + caret_position, len - caret_position + 1);
+    caret_position = previous;
+}
 
-    len--;
+static void erase_at_caret(char *buffer)
+{
+    size_t len = strlen(buffer);
+    if (caret_position >= len) return;
+    size_t next = utf8_next(buffer, caret_position);
+    memmove(buffer + caret_position, buffer + next, len - next + 1);
+}
 
-    while (len > 0 &&
-           ((unsigned char)buffer[len] & 0xC0) == 0x80)
-        len--;
+static void move_caret(ActiveField f, int direction)
+{
+    char *buffer = active_buffer(f);
+    if (!buffer) return;
+    size_t len = strlen(buffer);
+    if (caret_position > len) caret_position = len;
+    caret_position = direction < 0
+        ? utf8_prev(buffer, caret_position)
+        : utf8_next(buffer, caret_position);
+}
 
-    buffer[len] = '\0';
+static void place_caret_from_x(ActiveField f, float touch_x, float text_x)
+{
+    char *buffer = active_buffer(f);
+    if (!buffer || !font) return;
+    float scale = ui_scale < 1.0f ? 1.0f : ui_scale;
+    TTF_SetFontSize(font, 14.0f * scale);
+    float target = (touch_x - text_x) * scale;
+    if (target <= 0) { caret_position = 0; return; }
+
+    size_t len = strlen(buffer), pos = 0;
+    float best = 0.0f;
+    while (pos < len) {
+        size_t next = utf8_next(buffer, pos);
+        char prefix[512];
+        size_t n = next < sizeof(prefix) ? next : sizeof(prefix) - 1;
+        memcpy(prefix, buffer, n);
+        prefix[n] = '\0';
+        int width = 0, height = 0;
+        if (!TTF_GetStringSize(font, prefix, 0, &width, &height)) break;
+        if ((float)width >= target) {
+            int previous_width = (int)best;
+            caret_position = (target - previous_width < (float)width - target) ? pos : next;
+            return;
+        }
+        best = (float)width;
+        pos = next;
+    }
+    caret_position = len;
 }
 
 static void stop_text_input(SDL_Window *window, ActiveField *active)
@@ -1004,6 +1067,8 @@ static void activate_field(SDL_Window *window,
     }
 
     *active = next;
+    char *buffer = active_buffer(next);
+    caret_position = buffer ? strlen(buffer) : 0;
     SDL_StartTextInput(window);
 }
 
@@ -2043,11 +2108,18 @@ int main(int argc, char *argv[])
                 active != FIELD_NONE) {
 
                 char *buffer = active_buffer(active);
-
-                if (buffer)
-                    remove_last_character(buffer);
-
+                if (buffer) erase_before_caret(buffer);
                 continue;
+            }
+
+            if (event.type == SDL_EVENT_KEY_DOWN && active != FIELD_NONE) {
+                if (event.key.key == SDLK_LEFT) { move_caret(active, -1); continue; }
+                if (event.key.key == SDLK_RIGHT) { move_caret(active, 1); continue; }
+                if (event.key.key == SDLK_DELETE) {
+                    char *buffer = active_buffer(active);
+                    if (buffer) erase_at_caret(buffer);
+                    continue;
+                }
             }
 
             /* COMMUNITY MOUSE WHEEL */
@@ -2212,50 +2284,45 @@ int main(int argc, char *argv[])
             /* REPORT FORM */
 
             else if (screen == SCREEN_REPORT) {
-                if (ty >= 30 && ty <= 110 &&
-                    tx >= 15 && tx <= 180) {
-
+                if (ty >= 30 && ty <= 110 && tx >= 15 && tx <= 180) {
                     stop_text_input(window, &active);
                     screen = SCREEN_DASHBOARD;
                     continue;
                 }
 
-                if (keyboard_visible &&
-                    ty >= 25 && ty <= 90 &&
+                if (keyboard_visible && ty >= 25 && ty <= 90 &&
                     tx >= 315 && tx <= 405) {
-
                     stop_text_input(window, &active);
                     continue;
                 }
 
                 if (keyboard_visible) {
-                    if (ty >= 205 && ty <= 280)
+                    if (ty >= 205 && ty <= 280) {
                         activate_field(window, &active, FIELD_TITLE);
-
-                    else if (ty >= 295 && ty <= 370)
+                        place_caret_from_x(active, tx, 35);
+                    } else if (ty >= 295 && ty <= 370) {
                         activate_field(window, &active, FIELD_LOCATION);
-
-                    else if (ty >= 385 && ty <= 490)
+                        place_caret_from_x(active, tx, 35);
+                    } else if (ty >= 385 && ty <= 490) {
                         activate_field(window, &active, FIELD_DESCRIPTION);
-
+                        place_caret_from_x(active, tx, 35);
+                    }
                 } else {
-                    if (ty >= 255 && ty <= 350)
+                    if (ty >= 255 && ty <= 350) {
                         activate_field(window, &active, FIELD_TITLE);
-
-                    else if (ty >= 355 && ty <= 450)
+                        place_caret_from_x(active, tx, 35);
+                    } else if (ty >= 355 && ty <= 450) {
                         activate_field(window, &active, FIELD_LOCATION);
-
-                    else if (ty >= 455 && ty <= 590)
+                        place_caret_from_x(active, tx, 35);
+                    } else if (ty >= 455 && ty <= 590) {
                         activate_field(window, &active, FIELD_DESCRIPTION);
-
-                    else if (ty >= 635 && ty <= 695) {
+                        place_caret_from_x(active, tx, 35);
+                    } else if (ty >= 635 && ty <= 695) {
                         stop_text_input(window, &active);
                         category = (category + 1) % 5;
-
                     } else if (ty >= 715 && ty <= 775) {
                         stop_text_input(window, &active);
                         severity = (severity + 1) % 4;
-
                     } else if (ty >= 800 && ty <= 870) {
                         stop_text_input(window, &active);
                         submit_report(&screen);
@@ -2283,6 +2350,7 @@ int main(int argc, char *argv[])
                            tx >= 16 && tx <= 404) {
 
                     activate_field(window, &active, FIELD_SEARCH);
+                    place_caret_from_x(active, tx, 30);
                     incidents_scroll = 0;
                     incidents_velocity = 0;
 
@@ -2372,6 +2440,7 @@ int main(int argc, char *argv[])
                     screen = SCREEN_INCIDENTS;
                 } else if (ty >= (keyboard_visible ? 445 : 700) && ty <= (keyboard_visible ? 520 : 775) && tx >= 18 && tx <= 402) {
                     activate_field(window, &active, FIELD_COMMENT);
+                    place_caret_from_x(active, tx, 32);
                 } else if (ty >= (keyboard_visible ? 520 : 780) && ty <= (keyboard_visible ? 590 : 840) && tx >= 18 && tx <= 402) {
                     stop_text_input(window, &active);
                     if (add_comment(selected_report)) {
@@ -2423,12 +2492,15 @@ int main(int argc, char *argv[])
                     */
                     if (ty >= 190 && ty <= 275) {
                         activate_field(window, &active, FIELD_NAME);
+                        place_caret_from_x(active, tx, 35);
                     }
                     else if (ty >= 280 && ty <= 365) {
                         activate_field(window, &active, FIELD_DEPARTMENT);
+                        place_caret_from_x(active, tx, 35);
                     }
                     else if (ty >= 375 && ty <= 485) {
                         activate_field(window, &active, FIELD_BIO);
+                        place_caret_from_x(active, tx, 35);
                     }
                 }
                 else {
@@ -2443,6 +2515,7 @@ int main(int argc, char *argv[])
 
                         profile_editing = true;
                         activate_field(window, &active, FIELD_NAME);
+                        place_caret_from_x(active, tx, 35);
                     }
                 }
             }
