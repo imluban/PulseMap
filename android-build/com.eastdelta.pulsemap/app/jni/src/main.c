@@ -15,12 +15,21 @@
 #define PROFILE_FILE "profile.dat"
 #define CACHE_SIZE 384
 
-#define RED_R 127
-#define RED_G 23
-#define RED_B 52
-#define BG_R 248
-#define BG_G 246
-#define BG_B 247
+#define RED_R 105
+#define RED_G 29
+#define RED_B 55
+#define BG_R 247
+#define BG_G 245
+#define BG_B 240
+#define INK_R 39
+#define INK_G 35
+#define INK_B 39
+#define MUTED_R 133
+#define MUTED_G 124
+#define MUTED_B 125
+#define GOLD_R 190
+#define GOLD_G 157
+#define GOLD_B 111
 
 typedef enum {
     SCREEN_DASHBOARD,
@@ -232,12 +241,12 @@ static TextCacheEntry *get_text_texture(
     return e;
 }
 
-static void draw_text(
+static void draw_text_sized(
     SDL_Renderer *renderer,
     float sx, float sy,
     float x, float y,
     const char *text,
-    Uint8 r, Uint8 g, Uint8 b)
+    Uint8 r, Uint8 g, Uint8 b, int base_size)
 {
     if (!font || !text || !text[0]) return;
 
@@ -250,10 +259,12 @@ static void draw_text(
     float max_width = W - x - 14;
     if (max_width < 5) return;
 
-    int chosen = 14;
+    if (base_size < 9) base_size = 9;
+    if (base_size > 34) base_size = 34;
+    int chosen = base_size;
     int mw = 0, mh = 0;
 
-    for (int size = 14; size >= 9; size--) {
+    for (int size = base_size; size >= 9; size--) {
         TTF_SetFontSize(font, size * scale);
 
         if (TTF_GetStringSize(font, fitted, 0, &mw, &mh) &&
@@ -301,6 +312,13 @@ static void draw_text(
     };
 
     SDL_RenderTexture(renderer, e->texture, NULL, &dst);
+}
+
+static void draw_text(SDL_Renderer *renderer, float sx, float sy,
+                      float x, float y, const char *text,
+                      Uint8 r, Uint8 g, Uint8 b)
+{
+    draw_text_sized(renderer, sx, sy, x, y, text, r, g, b, 14);
 }
 
 /* =========================================================
@@ -366,6 +384,13 @@ static void label(SDL_Renderer *r, float sx, float sy,
     draw_text(r, sx, sy, x, y, text, red, green, blue);
 }
 
+static void label_size(SDL_Renderer *r, float sx, float sy,
+                       float x, float y, const char *text,
+                       Uint8 red, Uint8 green, Uint8 blue, int size)
+{
+    draw_text_sized(r, sx, sy, x, y, text, red, green, blue, size);
+}
+
 static void line(SDL_Renderer *r, float sx, float sy,
                  float x, float y, float w,
                  Uint8 red, Uint8 green, Uint8 blue)
@@ -381,8 +406,8 @@ static void background(SDL_Renderer *r, float sx, float sy)
 static void card(SDL_Renderer *r, float sx, float sy,
                  float x, float y, float w, float h)
 {
-    rounded(r, sx, sy, x, y + 3, w, h, 15, 235, 230, 233);
-    rounded(r, sx, sy, x, y, w, h, 15, 255, 255, 255);
+    rounded(r, sx, sy, x, y + 3, w, h, 19, 231, 226, 219);
+    rounded(r, sx, sy, x, y, w, h, 19, 255, 254, 251);
 }
 
 static void button(SDL_Renderer *r, float sx, float sy,
@@ -390,46 +415,50 @@ static void button(SDL_Renderer *r, float sx, float sy,
                    const char *text, bool primary)
 {
     if (primary) {
-        rounded(r, sx, sy, x, y, w, h, 13,
+        rounded(r, sx, sy, x, y + 2, w, h, 15, 77, 19, 39);
+        rounded(r, sx, sy, x, y, w, h, 15,
                 RED_R, RED_G, RED_B);
-        label(r, sx, sy, x + 18, y + h / 2 - 7,
-              text, 255, 255, 255);
+        label_size(r, sx, sy, x + 20, y + h / 2 - 9,
+                   text, 255, 252, 249, 15);
     } else {
-        rounded(r, sx, sy, x, y, w, h, 13,
-                249, 240, 243);
-        label(r, sx, sy, x + 18, y + h / 2 - 7,
-              text, RED_R, RED_G, RED_B);
+        rounded(r, sx, sy, x, y, w, h, 15, 246, 239, 232);
+        label_size(r, sx, sy, x + 20, y + h / 2 - 8,
+                   text, RED_R, RED_G, RED_B, 14);
     }
 }
 
 static void header(SDL_Renderer *r, float sx, float sy,
                    const char *heading, const char *subheading)
 {
-    rect(r, sx, sy, 0, 0, W, 155, RED_R, RED_G, RED_B);
-    rect(r, sx, sy, 0, 0, 6, 155, 190, 91, 116);
-
-    label(r, sx, sy, 24, 37, "< BACK", 255, 255, 255);
-    label(r, sx, sy, 24, 83, heading, 255, 255, 255);
-    label(r, sx, sy, 24, 119, subheading, 239, 211, 220);
+    rect(r, sx, sy, 0, 0, W, 155, BG_R, BG_G, BG_B);
+    rounded(r, sx, sy, 20, 26, 72, 28, 9,
+            239, 229, 220);
+    label(r, sx, sy, 31, 34, "PULSEMAP", RED_R, RED_G, RED_B);
+    label(r, sx, sy, 22, 73, "‹  BACK", MUTED_R, MUTED_G, MUTED_B);
+    label_size(r, sx, sy, 22, 99, heading, INK_R, INK_G, INK_B, 23);
+    label(r, sx, sy, 23, 132, subheading, MUTED_R, MUTED_G, MUTED_B);
+    line(r, sx, sy, 20, 154, 380, 230, 222, 212);
 }
 
 static void field(SDL_Renderer *r, float sx, float sy,
                   float y, float h, const char *heading,
                   const char *value, bool active)
 {
-    label(r, sx, sy, 25, y - 20, heading, 115, 95, 103);
-
-    rounded(r, sx, sy, 20, y, 380, h, 12,
-            active ? 255 : 248,
-            active ? 246 : 243,
-            active ? 248 : 245);
-
-    label(r, sx, sy, 34, y + 12,
-          value[0] ? value : "TAP TO TYPE",
-          value[0] ? 55 : 155,
-          value[0] ? 43 : 140,
-          value[0] ? 48 : 147);
-
+    label(r, sx, sy, 25, y - 20, heading,
+          MUTED_R, MUTED_G, MUTED_B);
+    rounded(r, sx, sy, 20, y, 380, h, 14,
+            active ? 255 : 250,
+            active ? 252 : 248,
+            active ? 249 : 244);
+    rounded(r, sx, sy, 20, y, 380, 1, 1,
+            active ? RED_R : 231,
+            active ? RED_G : 225,
+            active ? RED_B : 219);
+    label(r, sx, sy, 35, y + 13,
+          value[0] ? value : "Tap to enter",
+          value[0] ? INK_R : 164,
+          value[0] ? INK_G : 153,
+          value[0] ? INK_B : 155);
     if (active)
         rounded(r, sx, sy, 20, y, 3, h, 2,
                 RED_R, RED_G, RED_B);
@@ -437,8 +466,8 @@ static void field(SDL_Renderer *r, float sx, float sy,
 
 static void done_button(SDL_Renderer *r, float sx, float sy)
 {
-    rounded(r, sx, sy, 325, 35, 75, 45, 10,
-            255, 255, 255);
+    rounded(r, sx, sy, 325, 35, 75, 45, 13,
+            239, 229, 220);
     label(r, sx, sy, 341, 50, "DONE",
           RED_R, RED_G, RED_B);
 }
@@ -1026,40 +1055,24 @@ static void status_color(int status,
 static void bottom_nav(SDL_Renderer *r, float sx, float sy,
                        AppScreen screen)
 {
-    const char *names[] = {
-        "HOME", "COMMUNITY", "REPORT", "PROFILE"
-    };
-
+    const char *names[] = {"HOME", "FEED", "REPORT", "PROFILE"};
     int active = 0;
+    if (screen == SCREEN_INCIDENTS || screen == SCREEN_DETAIL) active = 1;
+    else if (screen == SCREEN_REPORT) active = 2;
+    else if (screen == SCREEN_PROFILE) active = 3;
 
-    if (screen == SCREEN_INCIDENTS || screen == SCREEN_DETAIL)
-        active = 1;
-    else if (screen == SCREEN_REPORT)
-        active = 2;
-    else if (screen == SCREEN_PROFILE)
-        active = 3;
-
-    rect(r, sx, sy, 0, 815, 420, 85, 255, 255, 255);
-    rect(r, sx, sy, 0, 815, 420, 1, 231, 223, 226);
-
+    rounded(r, sx, sy, 9, 819, 402, 72, 22, 230, 224, 216);
+    rounded(r, sx, sy, 9, 816, 402, 72, 22, 255, 254, 251);
     for (int i = 0; i < 4; i++) {
         float x = i * 105.0f;
-
         if (i == active) {
-            rounded(r, sx, sy, x + 4, 827, 97, 58,
-                    12, 249, 240, 243);
-
-            rounded(r, sx, sy, x + 30, 827, 37, 3,
-                    2, RED_R, RED_G, RED_B);
+            rounded(r, sx, sy, x + 12, 827, 81, 48, 15,
+                    245, 236, 230);
         }
-
-        label(r, sx, sy,
-              x + (i == 1 ? 8 : 20),
-              850,
-              names[i],
-              i == active ? RED_R : 125,
-              i == active ? RED_G : 115,
-              i == active ? RED_B : 120);
+        label(r, sx, sy, x + (i == 1 ? 35 : 27), 850, names[i],
+              i == active ? RED_R : 143,
+              i == active ? RED_G : 134,
+              i == active ? RED_B : 134);
     }
 }
 
@@ -1070,98 +1083,68 @@ static void bottom_nav(SDL_Renderer *r, float sx, float sy,
 static void draw_dashboard(SDL_Renderer *r, float sx, float sy)
 {
     char number[64];
-
     background(r, sx, sy);
 
-    rect(r, sx, sy, 0, 0, 420, 210, RED_R, RED_G, RED_B);
-    rect(r, sx, sy, 0, 0, 6, 210, 190, 91, 116);
+    rect(r, sx, sy, 0, 0, 420, 210, 247, 245, 240);
+    rounded(r, sx, sy, 286, -38, 165, 165, 82,
+            239, 231, 219);
+    rounded(r, sx, sy, 328, 18, 74, 74, 37,
+            232, 218, 200);
+    label(r, sx, sy, 24, 26, "EAST DELTA UNIVERSITY",
+          MUTED_R, MUTED_G, MUTED_B);
+    label_size(r, sx, sy, 22, 62, "Your campus,", INK_R, INK_G, INK_B, 29);
+    label_size(r, sx, sy, 22, 99, "in your hands.", RED_R, RED_G, RED_B, 29);
+    label(r, sx, sy, 24, 151, "A BETTER CAMPUS STARTS WITH A VOICE",
+          MUTED_R, MUTED_G, MUTED_B);
+    rounded(r, sx, sy, 24, 184, 48, 3, 2, GOLD_R, GOLD_G, GOLD_B);
 
-    label(r, sx, sy, 25, 30, "PULSEMAP", 255, 255, 255);
-    label(r, sx, sy, 25, 61, "EAST DELTA UNIVERSITY", 239, 211, 220);
-    rounded(r, sx, sy, 25, 91, 60, 3, 2, 215, 147, 166);
-    label(r, sx, sy, 25, 119, "YOUR CAMPUS. YOUR VOICE.", 255, 255, 255);
-    label(r, sx, sy, 25, 158,
-          "LET'S MAKE CAMPUS BETTER TOGETHER.",
-          239, 211, 220);
-
-    label(r, sx, sy, 22, 229,
-          "WHAT'S HAPPENING ON CAMPUS?",
-          55, 42, 48);
-
-    label(r, sx, sy, 22, 259,
-          "YOUR COMMUNITY, YOUR IMPACT.",
-          135, 117, 123);
-
+    label(r, sx, sy, 22, 229, "CAMPUS AT A GLANCE",
+          INK_R, INK_G, INK_B);
+    label(r, sx, sy, 22, 256, "Small actions. Visible impact.",
+          MUTED_R, MUTED_G, MUTED_B);
     card(r, sx, sy, 16, 292, 388, 112);
-
     const char *captions[] = {"NEW", "IN REVIEW", "RESOLVED"};
-
-    int values[] = {
-        (int)status_count(0),
-        (int)status_count(1),
-        (int)status_count(2)
-    };
-
+    int values[] = {(int)status_count(0), (int)status_count(1),
+                    (int)status_count(2)};
     for (int i = 0; i < 3; i++) {
         snprintf(number, sizeof(number), "%d", values[i]);
-
         float x = 43 + i * 128.0f;
-
         Uint8 cr, cg, cb;
         status_color(i, &cr, &cg, &cb);
-
-        label(r, sx, sy, x, 316, number, cr, cg, cb);
-        label(r, sx, sy, x - 8, 359, captions[i], 105, 91, 97);
-
-        if (i < 2)
-            rect(r, sx, sy, x + 93, 315, 1, 55,
-                 237, 230, 233);
+        label_size(r, sx, sy, x, 314, number, cr, cg, cb, 24);
+        label(r, sx, sy, x - 8, 359, captions[i],
+              MUTED_R, MUTED_G, MUTED_B);
+        if (i < 2) rect(r, sx, sy, x + 93, 315, 1, 55, 237, 231, 222);
     }
 
-    rounded(r, sx, sy, 16, 421, 388, 116, 17,
+    rounded(r, sx, sy, 16, 421, 388, 116, 19,
             RED_R, RED_G, RED_B);
-
-    label(r, sx, sy, 35, 445,
-          "HAVE SOMETHING TO SHARE?",
-          245, 220, 228);
-
-    label(r, sx, sy, 35, 475,
-          "REPORT A CAMPUS ISSUE",
-          255, 255, 255);
-
-    label(r, sx, sy, 35, 507,
-          "YOUR VOICE CAN MAKE A DIFFERENCE.",
-          245, 220, 228);
+    rounded(r, sx, sy, 335, 435, 48, 48, 24, 132, 57, 79);
+    label(r, sx, sy, 35, 445, "HAVE SOMETHING TO SHARE?",
+          229, 197, 183);
+    label_size(r, sx, sy, 35, 474, "Make your voice count.",
+               255, 252, 249, 20);
+    label(r, sx, sy, 35, 507, "REPORT A CAMPUS ISSUE   →",
+          245, 222, 208);
 
     card(r, sx, sy, 16, 552, 388, 89);
-
-    label(r, sx, sy, 32, 568,
-          "CAMPUS PULSE", RED_R, RED_G, RED_B);
-
-    snprintf(number, sizeof(number),
-             "%u REPORTS SHARED", (unsigned)report_count);
-
-    label(r, sx, sy, 32, 602, number, 75, 62, 68);
-
-    snprintf(number, sizeof(number),
-             "%d%% RESOLVED", resolution_rate());
-
-    label(r, sx, sy, 245, 602, number, 38, 135, 83);
+    label(r, sx, sy, 32, 568, "THE CAMPUS PULSE",
+          RED_R, RED_G, RED_B);
+    snprintf(number, sizeof(number), "%u REPORTS SHARED",
+             (unsigned)report_count);
+    label(r, sx, sy, 32, 602, number, INK_R, INK_G, INK_B);
+    snprintf(number, sizeof(number), "%d%% RESOLVED", resolution_rate());
+    label(r, sx, sy, 245, 602, number, 43, 130, 83);
 
     card(r, sx, sy, 16, 656, 388, 88);
-
-    label(r, sx, sy, 32, 675,
-          "EXPLORE THE COMMUNITY", RED_R, RED_G, RED_B);
-
-    label(r, sx, sy, 32, 709,
-          "SEE ISSUES REPORTED BY STUDENTS",
-          115, 100, 108);
-
-    rounded(r, sx, sy, 16, 765, 388, 38, 10,
-            242, 232, 235);
-
-    label(r, sx, sy, 35, 778,
-          "ADMIN DASHBOARD", RED_R, RED_G, RED_B);
+    label(r, sx, sy, 32, 675, "EXPLORE THE COMMUNITY",
+          INK_R, INK_G, INK_B);
+    label(r, sx, sy, 32, 709, "See the issues shaping campus life   →",
+          MUTED_R, MUTED_G, MUTED_B);
+    rounded(r, sx, sy, 16, 765, 388, 38, 12,
+            239, 232, 221);
+    label(r, sx, sy, 35, 778, "LOCAL ADMIN DEMO  ·  NOT AUTHENTICATED",
+          RED_R, RED_G, RED_B);
 }
 
 /* =========================================================
@@ -1172,90 +1155,42 @@ static void draw_report_screen(SDL_Renderer *r, float sx, float sy,
                                bool keyboard, ActiveField active)
 {
     background(r, sx, sy);
-
+    rect(r, sx, sy, 0, 0, 420, 150, BG_R, BG_G, BG_B);
+    label(r, sx, sy, 25, 43, "‹  BACK", MUTED_R, MUTED_G, MUTED_B);
+    label_size(r, sx, sy, 25, 78, "Create a report", INK_R, INK_G, INK_B, 24);
+    label(r, sx, sy, 25, 116, "Help the campus team understand what needs attention.",
+          MUTED_R, MUTED_G, MUTED_B);
     if (keyboard) {
-        rect(r, sx, sy, 0, 0, 420, 125, RED_R, RED_G, RED_B);
-
-        label(r, sx, sy, 25, 35, "< BACK", 255, 255, 255);
-        label(r, sx, sy, 25, 78, "CREATE A POST", 255, 255, 255);
-
         done_button(r, sx, sy);
-
         card(r, sx, sy, 16, 140, 388, 365);
-
-        label(r, sx, sy, 32, 153,
-              "TELL YOUR COMMUNITY", RED_R, RED_G, RED_B);
-
-        field(r, sx, sy, 220, 52,
-              "PROBLEM TITLE", title, active == FIELD_TITLE);
-
-        field(r, sx, sy, 310, 52,
-              "CAMPUS LOCATION", location, active == FIELD_LOCATION);
-
-        field(r, sx, sy, 400, 85,
-              "DESCRIPTION", description,
+        label(r, sx, sy, 32, 153, "YOUR REPORT", RED_R, RED_G, RED_B);
+        field(r, sx, sy, 220, 52, "PROBLEM TITLE", title, active == FIELD_TITLE);
+        field(r, sx, sy, 310, 52, "CAMPUS LOCATION", location, active == FIELD_LOCATION);
+        field(r, sx, sy, 400, 85, "DESCRIPTION", description,
               active == FIELD_DESCRIPTION);
-
         return;
     }
-
-    rect(r, sx, sy, 0, 0, 420, 150, RED_R, RED_G, RED_B);
-
-    label(r, sx, sy, 25, 55, "< BACK", 255, 255, 255);
-    label(r, sx, sy, 25, 105, "CREATE A POST", 255, 255, 255);
-
     card(r, sx, sy, 16, 170, 388, 710);
-
-    label(r, sx, sy, 32, 190,
-          "TELL YOUR COMMUNITY", RED_R, RED_G, RED_B);
-
-    label(r, sx, sy, 32, 220,
-          "A FEW DETAILS WILL HELP US.",
-          125, 105, 112);
-
-    /*
-       Moved the first field down to create enough room
-       between the subtitle and the PROBLEM TITLE label.
-    */
-    field(r, sx, sy, 275, 55,
-          "PROBLEM TITLE", title, active == FIELD_TITLE);
-
-    field(r, sx, sy, 375, 55,
-          "CAMPUS LOCATION", location, active == FIELD_LOCATION);
-
-    field(r, sx, sy, 475, 100,
-          "DESCRIPTION", description,
+    label(r, sx, sy, 32, 190, "TELL US WHAT HAPPENED",
+          RED_R, RED_G, RED_B);
+    label(r, sx, sy, 32, 220, "Clear details help us take the right action.",
+          MUTED_R, MUTED_G, MUTED_B);
+    field(r, sx, sy, 275, 55, "PROBLEM TITLE", title, active == FIELD_TITLE);
+    field(r, sx, sy, 375, 55, "CAMPUS LOCATION", location, active == FIELD_LOCATION);
+    field(r, sx, sy, 475, 100, "DESCRIPTION", description,
           active == FIELD_DESCRIPTION);
-
-    label(r, sx, sy, 25, 605, "CATEGORY", 105, 90, 97);
-
-    rounded(r, sx, sy, 20, 635, 380, 55, 12,
-            249, 245, 247);
-
-    label(r, sx, sy, 35, 655,
-          categories[category], RED_R, RED_G, RED_B);
-
-    label(r, sx, sy, 365, 655, "V", 145, 120, 130);
-
-    label(r, sx, sy, 25, 693, "URGENCY", 105, 90, 97);
-
-    rounded(r, sx, sy, 20, 715, 380, 55, 12,
-            249, 245, 247);
-
+    label(r, sx, sy, 25, 605, "CATEGORY", MUTED_R, MUTED_G, MUTED_B);
+    rounded(r, sx, sy, 20, 635, 380, 55, 14, 248, 244, 238);
+    label(r, sx, sy, 35, 655, categories[category], RED_R, RED_G, RED_B);
+    label(r, sx, sy, 365, 655, "⌄", MUTED_R, MUTED_G, MUTED_B);
+    label(r, sx, sy, 25, 693, "URGENCY", MUTED_R, MUTED_G, MUTED_B);
+    rounded(r, sx, sy, 20, 715, 380, 55, 14, 248, 244, 238);
     Uint8 cr, cg, cb;
     severity_color(severity, &cr, &cg, &cb);
-
-    label(r, sx, sy, 35, 735,
-          severities[severity], cr, cg, cb);
-
-    label(r, sx, sy, 365, 735, "V", 145, 120, 130);
-
-    if (error_message[0])
-        label(r, sx, sy, 25, 778,
-              error_message, 190, 35, 45);
-
-    button(r, sx, sy, 20, 800, 380, 65,
-           "SHARE REPORT", true);
+    label(r, sx, sy, 35, 735, severities[severity], cr, cg, cb);
+    label(r, sx, sy, 365, 735, "⌄", MUTED_R, MUTED_G, MUTED_B);
+    if (error_message[0]) label(r, sx, sy, 25, 778, error_message, 190, 35, 45);
+    button(r, sx, sy, 20, 800, 380, 65, "SUBMIT REPORT   →", true);
 }
 
 /* =========================================================
@@ -1268,133 +1203,69 @@ static void draw_incidents(SDL_Renderer *r, float sx, float sy,
 {
     size_t count = filtered_count(filter, search_query);
     char summary[96];
-
     background(r, sx, sy);
-
-    header(r, sx, sy, "CAMPUS COMMUNITY",
-           "SEE WHAT IS HAPPENING AROUND YOU");
-
-    if (keyboard && active == FIELD_SEARCH)
-        done_button(r, sx, sy);
-
-    const char *names[] = {
-        "ALL", "FACILITIES", "CLEANLINESS",
-        "SAFETY", "INTERNET", "OTHER"
-    };
-
+    header(r, sx, sy, "Campus community", "ISSUES SHARED BY THE COMMUNITY");
+    if (keyboard && active == FIELD_SEARCH) done_button(r, sx, sy);
+    const char *names[] = {"ALL POSTS", "FACILITIES", "CLEANLINESS", "SAFETY", "INTERNET", "OTHER"};
     int filters[] = {-1, 0, 1, 2, 3, 4};
-
     for (int i = 0; i < 6; i++) {
         float x = (i % 2) ? 211 : 16;
         float y = 170 + (i / 2) * 40;
-
-        rounded(r, sx, sy, x, y, 193, 32, 10,
-                filter == filters[i] ? RED_R : 255,
-                filter == filters[i] ? RED_G : 255,
-                filter == filters[i] ? RED_B : 255);
-
-        label(r, sx, sy, x + 12, y + 10,
-              names[i],
-              filter == filters[i] ? 255 : 100,
-              filter == filters[i] ? 255 : 85,
-              filter == filters[i] ? 255 : 92);
+        bool selected = filter == filters[i];
+        rounded(r, sx, sy, x, y, 193, 32, 11,
+                selected ? RED_R : 255, selected ? RED_G : 255,
+                selected ? RED_B : 255);
+        label(r, sx, sy, x + 12, y + 10, names[i],
+              selected ? 255 : MUTED_R, selected ? 255 : MUTED_G,
+              selected ? 255 : MUTED_B);
     }
-
-    rounded(r, sx, sy, 16, 294, 388, 42, 12,
-            active == FIELD_SEARCH ? 255 : 242,
+    rounded(r, sx, sy, 16, 294, 388, 42, 14,
             active == FIELD_SEARCH ? 255 : 239,
-            active == FIELD_SEARCH ? 255 : 241);
-
+            active == FIELD_SEARCH ? 252 : 235,
+            active == FIELD_SEARCH ? 249 : 229);
     label(r, sx, sy, 30, 307,
-          search_query[0] ? search_query : "SEARCH COMMUNITY POSTS",
-          search_query[0] ? 60 : 145,
-          search_query[0] ? 45 : 135,
-          search_query[0] ? 55 : 140);
-
+          search_query[0] ? search_query : "⌕  Search campus posts",
+          search_query[0] ? INK_R : MUTED_R,
+          search_query[0] ? INK_G : MUTED_G,
+          search_query[0] ? INK_B : MUTED_B);
     if (!report_count) {
         card(r, sx, sy, 18, 355, 384, 170);
-
-        label(r, sx, sy, 38, 390,
-              "YOUR COMMUNITY STARTS HERE",
-              RED_R, RED_G, RED_B);
-
-        label(r, sx, sy, 38, 430,
-              "No posts have been shared yet.",
-              90, 80, 85);
-
-        label(r, sx, sy, 38, 465,
-              "Be the first to speak up.",
-              115, 105, 110);
-
-        button(r, sx, sy, 20, 570, 380, 75,
-               "SHARE A CAMPUS ISSUE", true);
+        label_size(r, sx, sy, 38, 390, "A quieter campus starts here.",
+                   INK_R, INK_G, INK_B, 19);
+        label(r, sx, sy, 38, 430, "No posts have been shared yet.", MUTED_R, MUTED_G, MUTED_B);
+        label(r, sx, sy, 38, 465, "Be the first to speak up.", MUTED_R, MUTED_G, MUTED_B);
+        button(r, sx, sy, 20, 570, 380, 75, "SHARE A CAMPUS ISSUE   →", true);
         return;
     }
-
-    snprintf(summary, sizeof(summary),
-             "%u POSTS IN YOUR COMMUNITY", (unsigned)count);
-
+    snprintf(summary, sizeof(summary), "%u POSTS  ·  COMMUNITY PULSE", (unsigned)count);
     label(r, sx, sy, 22, 340, summary, RED_R, RED_G, RED_B);
-
     if (!count) {
         card(r, sx, sy, 18, 380, 384, 150);
-
-        label(r, sx, sy, 38, 420,
-              "NO MATCHING POSTS", RED_R, RED_G, RED_B);
-
-        label(r, sx, sy, 38, 465,
-              "Try another search or category.",
-              90, 80, 85);
+        label_size(r, sx, sy, 38, 420, "Nothing matches just yet.", INK_R, INK_G, INK_B, 18);
+        label(r, sx, sy, 38, 465, "Try another search or category.", MUTED_R, MUTED_G, MUTED_B);
         return;
     }
-
     for (size_t row = 0; row < count; row++) {
         size_t index = filtered_index(row, filter, search_query);
         float y = 365 + row * 125.0f - scroll;
-
-        if (index == (size_t)-1 || y < 350 || y > 810)
-            continue;
-
+        if (index == (size_t)-1 || y < 350 || y > 810) continue;
         ReportRecord *item = &reports[index];
-
         char meta[128], detail[80], confirmation[40];
-
         Uint8 cr, cg, cb, sr, sg, sb;
-
         severity_color(item->severity, &cr, &cg, &cb);
         status_color(item->status, &sr, &sg, &sb);
-
-        snprintf(meta, sizeof(meta), "%s / %s",
-                 categories[item->category],
-                 severities[item->severity]);
-
-        snprintf(detail, sizeof(detail), "%.24s - %.32s",
-                 item->location, item->description);
-
-        snprintf(confirmation, sizeof(confirmation),
-                 "CONFIRMED %d", item->confirmations);
-
+        snprintf(meta, sizeof(meta), "%s  ·  %s", categories[item->category], severities[item->severity]);
+        snprintf(detail, sizeof(detail), "%.24s  ·  %.30s", item->location, item->description);
+        snprintf(confirmation, sizeof(confirmation), "%d PEOPLE CONFIRMED", item->confirmations);
         card(r, sx, sy, 18, y, 384, 108);
-
-        rounded(r, sx, sy, 18, y, 5, 108, 2, cr, cg, cb);
-
-        label(r, sx, sy, 34, y + 8,
-              item->title, 65, 30, 42);
-
-        label(r, sx, sy, 34, y + 31,
-              meta, cr, cg, cb);
-
-        label(r, sx, sy, 280, y + 31,
-              status_name(item->status), sr, sg, sb);
-
-        line(r, sx, sy, 34, y + 57, 350,
-             237, 229, 232);
-
-        label(r, sx, sy, 34, y + 65,
-              detail, 100, 90, 95);
-
-        label(r, sx, sy, 34, y + 86,
-              confirmation, RED_R, RED_G, RED_B);
+        rounded(r, sx, sy, 18, y, 4, 108, 2, cr, cg, cb);
+        label_size(r, sx, sy, 34, y + 9, item->title, INK_R, INK_G, INK_B, 16);
+        label(r, sx, sy, 34, y + 34, meta, cr, cg, cb);
+        rounded(r, sx, sy, 292, y + 29, 96, 24, 8, 245, 239, 232);
+        label(r, sx, sy, 300, y + 36, status_name(item->status), sr, sg, sb);
+        line(r, sx, sy, 34, y + 62, 350, 237, 231, 222);
+        label(r, sx, sy, 34, y + 69, detail, MUTED_R, MUTED_G, MUTED_B);
+        label(r, sx, sy, 34, y + 89, confirmation, RED_R, RED_G, RED_B);
     }
 }
 
@@ -1406,151 +1277,69 @@ static void draw_profile(SDL_Renderer *r, float sx, float sy,
                          bool editing, ActiveField active)
 {
     char number[64];
-
     background(r, sx, sy);
-
-    /*
-       EDIT MODE IS NOW CONTROLLED BY editing,
-       NOT BY WHETHER THE ANDROID KEYBOARD IS VISIBLE.
-    */
     if (editing) {
-        rect(r, sx, sy, 0, 0, 420, 125,
-             RED_R, RED_G, RED_B);
-
-        label(r, sx, sy, 25, 35, "< BACK", 255, 255, 255);
-        label(r, sx, sy, 25, 78, "EDIT PROFILE", 255, 255, 255);
-
+        rect(r, sx, sy, 0, 0, 420, 125, BG_R, BG_G, BG_B);
+        label(r, sx, sy, 25, 35, "‹  BACK", MUTED_R, MUTED_G, MUTED_B);
+        label_size(r, sx, sy, 25, 78, "Edit your profile", INK_R, INK_G, INK_B, 23);
         done_button(r, sx, sy);
-
         card(r, sx, sy, 16, 140, 388, 365);
-
-        field(r, sx, sy, 210, 55,
-              "DISPLAY NAME", profile_name,
-              active == FIELD_NAME);
-
-        field(r, sx, sy, 300, 55,
-              "DEPARTMENT", profile_department,
-              active == FIELD_DEPARTMENT);
-
-        field(r, sx, sy, 390, 85,
-              "BIO", profile_bio,
-              active == FIELD_BIO);
-
+        label(r, sx, sy, 32, 163, "YOUR CAMPUS IDENTITY", RED_R, RED_G, RED_B);
+        field(r, sx, sy, 210, 55, "DISPLAY NAME", profile_name, active == FIELD_NAME);
+        field(r, sx, sy, 300, 55, "DEPARTMENT", profile_department, active == FIELD_DEPARTMENT);
+        field(r, sx, sy, 390, 85, "BIO", profile_bio, active == FIELD_BIO);
         return;
     }
-
-    rect(r, sx, sy, 0, 0, 420, 190,
-         RED_R, RED_G, RED_B);
-
-    label(r, sx, sy, 25, 35,
-          "YOUR PROFILE", 255, 255, 255);
-
-    label(r, sx, sy, 25, 76,
-          "YOUR CAMPUS IDENTITY", 239, 211, 220);
-
-    rounded(r, sx, sy, 25, 112, 68, 68,
-            34, 255, 255, 255);
-
+    rect(r, sx, sy, 0, 0, 420, 190, 247, 245, 240);
+    label(r, sx, sy, 25, 35, "YOUR SPACE", MUTED_R, MUTED_G, MUTED_B);
+    label_size(r, sx, sy, 25, 70, "Profile", INK_R, INK_G, INK_B, 27);
+    rounded(r, sx, sy, 25, 112, 68, 68, 34, RED_R, RED_G, RED_B);
     char initials[3] = "?";
-
     if (profile_name[0]) {
         initials[0] = (char)toupper((unsigned char)profile_name[0]);
         initials[1] = '\0';
-
         for (size_t i = 1; profile_name[i]; i++) {
-            if (profile_name[i] == ' ' &&
-                profile_name[i + 1]) {
-                initials[1] =
-                    (char)toupper((unsigned char)profile_name[i + 1]);
-                initials[2] = '\0';
-                break;
+            if (profile_name[i] == ' ' && profile_name[i + 1]) {
+                initials[1] = (char)toupper((unsigned char)profile_name[i + 1]);
+                initials[2] = '\0'; break;
             }
         }
     }
-
-    label(r, sx, sy, 45, 133, initials,
-          RED_R, RED_G, RED_B);
-
-    label(r, sx, sy, 110, 125,
-          profile_name, 255, 255, 255);
-
-    label(r, sx, sy, 110, 153,
-          profile_department, 239, 211, 220);
-
+    label_size(r, sx, sy, 45, 132, initials, 255, 252, 249, 22);
+    label_size(r, sx, sy, 110, 120, profile_name, INK_R, INK_G, INK_B, 18);
+    label(r, sx, sy, 110, 151, profile_department, MUTED_R, MUTED_G, MUTED_B);
     card(r, sx, sy, 16, 210, 388, 110);
-
-    label(r, sx, sy, 32, 228,
-          "YOUR CAMPUS ACTIVITY", RED_R, RED_G, RED_B);
-
-    const char *captions[] = {
-        "REPORTS", "IN REVIEW", "RESOLVED"
-    };
-
-    int values[] = {
-        (int)report_count,
-        (int)status_count(1),
-        (int)status_count(2)
-    };
-
+    label(r, sx, sy, 32, 228, "YOUR CAMPUS ACTIVITY", RED_R, RED_G, RED_B);
+    const char *captions[] = {"REPORTS", "IN REVIEW", "RESOLVED"};
+    int values[] = {(int)report_count, (int)status_count(1), (int)status_count(2)};
     for (int i = 0; i < 3; i++) {
         snprintf(number, sizeof(number), "%d", values[i]);
-
         float x = 45 + i * 125.0f;
-
-        label(r, sx, sy, x, 258, number,
-              RED_R, RED_G, RED_B);
-
-        label(r, sx, sy, x - 8, 288,
-              captions[i], 105, 91, 97);
+        label_size(r, sx, sy, x, 255, number, RED_R, RED_G, RED_B, 22);
+        label(r, sx, sy, x - 8, 288, captions[i], MUTED_R, MUTED_G, MUTED_B);
     }
-
     card(r, sx, sy, 16, 337, 388, 110);
-
-    label(r, sx, sy, 32, 353,
-          "ABOUT ME", RED_R, RED_G, RED_B);
-
-    label(r, sx, sy, 32, 383,
-          profile_bio, 75, 62, 68);
-
-    button(r, sx, sy, 20, 465, 380, 55,
-           "EDIT PROFILE", true);
-
-    label(r, sx, sy, 22, 545,
-          "MY REPORTS", RED_R, RED_G, RED_B);
-
+    label(r, sx, sy, 32, 353, "A LITTLE ABOUT YOU", RED_R, RED_G, RED_B);
+    label(r, sx, sy, 32, 383, profile_bio, INK_R, INK_G, INK_B);
+    button(r, sx, sy, 20, 465, 380, 55, "EDIT PROFILE   →", true);
+    label(r, sx, sy, 22, 545, "YOUR CONTRIBUTIONS", INK_R, INK_G, INK_B);
     if (!report_count) {
         card(r, sx, sy, 18, 580, 384, 130);
-
-        label(r, sx, sy, 38, 615,
-              "NO REPORTS YET", RED_R, RED_G, RED_B);
-
-        label(r, sx, sy, 38, 652,
-              "Your campus contributions will appear here.",
-              90, 80, 85);
+        label(r, sx, sy, 38, 615, "Your story starts here.", RED_R, RED_G, RED_B);
+        label(r, sx, sy, 38, 652, "Your campus contributions will appear here.", MUTED_R, MUTED_G, MUTED_B);
     } else {
         size_t visible = report_count < 2 ? report_count : 2;
-
         for (size_t row = 0; row < visible; row++) {
             size_t index = report_count - 1 - row;
             float y = 575 + row * 100.0f;
-
             card(r, sx, sy, 18, y, 384, 88);
-
-            label(r, sx, sy, 32, y + 12,
-                  reports[index].title, 65, 30, 42);
-
+            label_size(r, sx, sy, 32, y + 12, reports[index].title, INK_R, INK_G, INK_B, 15);
             Uint8 sr, sg, sb;
             status_color(reports[index].status, &sr, &sg, &sb);
-
-            label(r, sx, sy, 32, y + 47,
-                  status_name(reports[index].status),
-                  sr, sg, sb);
+            label(r, sx, sy, 32, y + 47, status_name(reports[index].status), sr, sg, sb);
         }
     }
-
-    label(r, sx, sy, 22, 785,
-          "PROFILE SAVED ON THIS DEVICE",
-          130, 110, 115);
+    label(r, sx, sy, 22, 785, "PROFILE SAVED ON THIS DEVICE", MUTED_R, MUTED_G, MUTED_B);
 }
 
 /* =========================================================
@@ -1570,11 +1359,10 @@ static void draw_detail(SDL_Renderer *r, float sx, float sy,
     card(r, sx, sy, 18, 180, 384, 610);
 
     label(r, sx, sy, 34, 215,
-          "SHARED WITH THE COMMUNITY",
-          135, 112, 119);
+          "COMMUNITY REPORT", MUTED_R, MUTED_G, MUTED_B);
 
-    label(r, sx, sy, 34, 250,
-          item->title, RED_R, RED_G, RED_B);
+    label_size(r, sx, sy, 34, 250,
+          item->title, INK_R, INK_G, INK_B, 21);
 
     line(r, sx, sy, 34, 290, 350, 237, 229, 232);
 
@@ -1730,8 +1518,8 @@ static void draw_admin(SDL_Renderer *r, float sx, float sy)
     char number[32], status_line[128];
 
     background(r, sx, sy);
-    header(r, sx, sy, "ADMIN DASHBOARD",
-           "LOCAL DEMO MANAGEMENT");
+    header(r, sx, sy, "Campus overview",
+           "LOCAL DEMO ADMIN  ·  NOT SECURE");
 
     card(r, sx, sy, 16, 175, 388, 150);
 
@@ -1805,7 +1593,7 @@ static void draw_admin(SDL_Renderer *r, float sx, float sy)
     }
 
     label(r, sx, sy, 24, 802,
-          "LOCAL ADMIN DEMO - NOT AUTHENTICATED",
+          "LOCAL DEMO ONLY  ·  NOT AUTHENTICATED",
           130, 110, 115);
 }
 
