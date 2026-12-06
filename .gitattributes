@@ -2,3 +2,5 @@
 android-build/com.eastdelta.pulsemap/app/jni/SDL/** linguist-vendored=true
 android-build/com.eastdelta.pulsemap/app/jni/SDL_ttf/** linguist-vendored=true
 android-build/com.eastdelta.pulsemap/app/src/main/java/org/libsdl/app/** linguist-vendored=true
+
+# Re-trigger GitHub Linguist language analysis
